@@ -35,6 +35,24 @@ struct LegacyPoint {
 3. **Optimized Comparisons**: Traditional three-way comparisons often required multiple branch checks (e.g., `<` followed by `==`). A single call to `<=>` performs one check and returns a comparison category object.
 4. **Consistency**: Eliminates human error where `<` and `==` logic might diverge or violate mathematical ordering properties.
 
+### How the compiler rewrites comparisons
+
+You write one or two operators; the compiler **rewrites** every relational expression in terms of them.
+
+```mermaid
+flowchart LR
+    subgraph YW["You write"]
+        SS["a &lt;=&gt; b"]
+        EQ["a == b"]
+    end
+    SS --> LT["a &lt; b  ⇒  (a &lt;=&gt; b) &lt; 0"]
+    SS --> LE["a &lt;= b  ⇒  (a &lt;=&gt; b) &lt;= 0"]
+    SS --> GT["a &gt; b  ⇒  (a &lt;=&gt; b) &gt; 0"]
+    SS --> GE["a &gt;= b  ⇒  (a &lt;=&gt; b) &gt;= 0"]
+    EQ --> NE["a != b  ⇒  !(a == b)"]
+    SS -. "reversed candidates" .-> REV["42 &lt; obj  ⇒  0 &lt; (obj &lt;=&gt; 42)"]
+```
+
 ---
 
 ## 2. How to Use It
@@ -112,6 +130,16 @@ The return type of `operator<=>` is not a `bool` or an `int`; it is one of three
 | `std::strong_ordering` | Equals means identical | Absolute (`a == b` $\Rightarrow f(a) == f(b)$) | `int`, `std::string`, `std::vector` |
 | `std::weak_ordering` | Equivalent, but may not be identical | Case-insensitive strings, case-folded data | Custom case-insensitive string |
 | `std::partial_ordering` | Some values are unordered | Non-comparable values exist | `float`, `double` (`NaN` is unordered) |
+
+Stronger categories convert implicitly to weaker ones, never the other way:
+
+```mermaid
+flowchart LR
+    S["<b>strong_ordering</b><br/>less · equal · greater"] -- "implicit" --> W["<b>weak_ordering</b><br/>less · equivalent · greater"]
+    W -- "implicit" --> P["<b>partial_ordering</b><br/>less · equivalent · greater · <i>unordered</i>"]
+```
+
+<div class="cpp-widget" data-widget="spaceship-category"></div>
 
 ### 3.1 `std::strong_ordering`
 
@@ -213,7 +241,7 @@ void sort_custom(std::vector<T>& vec) {
 
 ### When to Use `<=>`
 
-1. **Default Data Structures**: Any `struct` or `class` representing a aggregate record or value object where memberwise comparison is natural.
+1. **Default Data Structures**: Any `struct` or `class` representing an aggregate record or value object where memberwise comparison is natural.
 2. **Custom Numeric / Key Types**: Custom types meant to be used as keys in `std::map`, elements in `std::set`, or sorted in `std::vector`.
 3. **Generic Library Design**: When building templates where elements need consistent, efficient ordering.
 
@@ -232,6 +260,3 @@ void sort_custom(std::vector<T>& vec) {
 - [x] `auto operator<=> = default` auto-generates `operator==`.
 - [x] A **custom** `operator<=>` does **not** auto-generate `operator==`. Implement `operator==` explicitly.
 - [x] Use fallback utilities like `std::compare_strong_order_fallback` in template code for backward compatibility.
-```
-
-eof

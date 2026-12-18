@@ -107,16 +107,17 @@ In the C++ type system:
 
 If we query `std::is_array<int(&)[5]>`, it inherits from `std::false_type`. Therefore, the transformation pipeline **must** be sequential:
 
+```mermaid
+flowchart TD
+    T(["Input T"]) -- "remove_reference" --> U["U"]
+    U --> A{"is_array_v&lt;U&gt;?"}
+    A -- yes --> AR["remove_extent_t&lt;U&gt;*<br/><i>int[5] → int*</i>"]
+    A -- no --> F{"is_function_v&lt;U&gt;?"}
+    F -- yes --> FN["add_pointer_t&lt;U&gt;<br/><i>void(int) → void(*)(int)</i>"]
+    F -- no --> O["remove_cv_t&lt;U&gt;<br/><i>const int → int</i>"]
 ```
-Input T ---> [ remove_reference ] ---> U
-                                       |
-       +-------------------------------+-------------------------------+
-       |                               |                               |
-  Is Array?                       Is Function?                   Other Type
-       |                               |                               |
-       v                               v                               v
-remove_extent_t<U>*             add_pointer_t<U>                remove_cv_t<U>
-```
+
+<div class="cpp-widget" data-widget="decay-pipeline"></div>
 
 In mathematical notation:
 
@@ -203,10 +204,10 @@ void test_decay() {
 ## Interviewer Follow-Up Questions
 
 1. **How would you implement `remove_extent` from scratch?**
-   * *Answer*: Using partial template specialization pattern matching `T[N]` and `T[]`.
+    * *Answer*: Using partial template specialization pattern matching `T[N]` and `T[]`.
 
 2. **How does `std::is_function` differentiate between a class type and a function type?**
-   * *Answer*: A type `T` is a function if and only if `!std::is_reference_v<T>` and `!std::is_const_v<const T>` (since function types cannot be `const`-qualified at the top level).
+    * *Answer*: A type `T` is a function if and only if `!std::is_reference_v<T>` and `!std::is_const_v<const T>` (since function types cannot be `const`-qualified at the top level).
 
 3. **Where is `std::decay` used in the Standard Library?**
-   * *Answer*: In functions that take arguments by forwarding reference but store them by value, such as `std::make_pair`, `std::make_tuple`, and `std::thread` constructors.
+    * *Answer*: In functions that take arguments by forwarding reference but store them by value, such as `std::make_pair`, `std::make_tuple`, and `std::thread` constructors.

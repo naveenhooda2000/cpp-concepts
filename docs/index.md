@@ -1,0 +1,107 @@
+---
+hide:
+  - navigation
+  - toc
+---
+
+<div class="cpp-hero" markdown>
+
+# C++ Concepts
+
+Deep-dive guides to modern C++ (C++11 → C++23): value semantics, the type system,
+comparisons, containers and standard library customization points. Every topic has
+**interactive diagrams** and hands-on widgets you can play with.
+
+[Start learning :material-arrow-right:](value_semantics/value_categories_and_guaranteed_copy_elision.md){ .md-button .md-button--primary }
+[View on GitHub :fontawesome-brands-github:](https://github.com/naveenhooda2000/cpp-concepts){ .md-button }
+
+</div>
+
+## Learning path
+
+Click any node to jump to that guide. Drag to pan, use the toolbar to zoom or go fullscreen.
+
+```mermaid
+flowchart LR
+    VC["Value Categories<br/>& Copy Elision"] --> MS["Move Semantics<br/>& Perfect Forwarding"]
+    MS --> SMF["Special Member<br/>Functions"]
+    TS["The C++<br/>Type System"] --> DE["Implementing<br/>std::decay"]
+    TS --> VC
+    DE --> MS
+    SMF --> SP["Spaceship<br/>Operator &lt;=&gt;"]
+    SP --> CT["map vs<br/>unordered_map"]
+    CT --> IF["Standard Library<br/>Interfaces"]
+    SMF --> IF
+
+    click VC href "value_semantics/value_categories_and_guaranteed_copy_elision/"
+    click MS href "value_semantics/move_semantics_and_perfect_forwarding/"
+    click SMF href "value_semantics/special_member_functions/"
+    click TS href "type_traits/types/"
+    click DE href "type_traits/type_decay/"
+    click SP href "spaceship/spaceship/"
+    click CT href "containers/map_vs_unordered_map/"
+    click IF href "interfaces/interfaces/"
+```
+
+## Topics
+
+<div class="grid cards" markdown>
+
+-   :material-swap-horizontal-bold:{ .lg .middle } **Value Semantics**
+
+    ---
+
+    lvalues, xvalues and prvalues, guaranteed copy elision, `std::move` vs
+    `std::forward`, and when the compiler writes your constructors for you.
+
+    [:octicons-arrow-right-24: Value categories](value_semantics/value_categories_and_guaranteed_copy_elision.md) ·
+    [Move & forward](value_semantics/move_semantics_and_perfect_forwarding.md) ·
+    [Special members](value_semantics/special_member_functions.md)
+
+-   :material-family-tree:{ .lg .middle } **Type System**
+
+    ---
+
+    How C++ types are organized, type traits, cv-qualifiers, deduction with
+    `auto` / `decltype`, and building `std::decay` from scratch.
+
+    [:octicons-arrow-right-24: The type system](type_traits/types.md) ·
+    [Implementing std::decay](type_traits/type_decay.md)
+
+-   :material-scale-balance:{ .lg .middle } **Comparisons**
+
+    ---
+
+    The three-way comparison operator `<=>`, comparison categories and the
+    helpers in `<compare>`.
+
+    [:octicons-arrow-right-24: Spaceship operator](spaceship/spaceship.md)
+
+-   :material-database-search:{ .lg .middle } **Containers**
+
+    ---
+
+    Red-black trees vs hash tables: APIs, iterator guarantees and complexity of
+    `std::map` and `std::unordered_map`.
+
+    [:octicons-arrow-right-24: map vs unordered_map](containers/map_vs_unordered_map.md)
+
+-   :material-puzzle:{ .lg .middle } **Interfaces**
+
+    ---
+
+    Extending the standard library: `std::exception`, `pmr::memory_resource`,
+    `streambuf`, facets, `view_interface`, `std::hash` and allocators.
+
+    [:octicons-arrow-right-24: Standard library interfaces](interfaces/interfaces.md)
+
+-   :material-gesture-tap:{ .lg .middle } **Interactive widgets**
+
+    ---
+
+    Generate special member functions, quiz yourself on value categories,
+    trace perfect forwarding, and watch a red-black tree rebalance live.
+
+    [:octicons-arrow-right-24: Try the SMF generator](value_semantics/special_member_functions.md#interactive-generator)
+
+</div>

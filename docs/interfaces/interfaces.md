@@ -7,6 +7,64 @@ This guide covers:
 2. **CRTP Mixin Base Classes (Compile-time Interfaces)**
 3. **Template Customization Points & Ad-Hoc Interfaces**
 
+```mermaid
+flowchart LR
+    ROOT(["Extending the<br/>standard library"]) --> RT["<b>Runtime</b><br/>virtual functions"]
+    ROOT --> CT["<b>Compile time</b><br/>CRTP mixins"]
+    ROOT --> TP["<b>Customization points</b><br/>specialization / traits"]
+    RT --> E["std::exception"]
+    RT --> MR["std::pmr::memory_resource"]
+    RT --> SB["std::streambuf"]
+    RT --> FA["std::locale::facet"]
+    CT --> VI["std::ranges::view_interface"]
+    CT --> ES["std::enable_shared_from_this"]
+    TP --> H["std::hash"]
+    TP --> AL["Allocators<br/>std::allocator_traits"]
+
+    click E href "#1-stdexception"
+    click MR href "#2-stdpmrmemory_resource"
+    click SB href "#3-stdstreambuf"
+    click FA href "#4-stdlocalefacet-eg-stdnumpunct"
+    click VI href "#5-stdrangesview_interface"
+    click ES href "#6-stdenable_shared_from_this"
+    click H href "#7-stdhash"
+    click AL href "#8-custom-allocator-stdallocator_traits"
+```
+
+### What you override
+
+```mermaid
+classDiagram
+    direction TB
+    class exception {
+        <<std>>
+        +what() const noexcept* const char*
+    }
+    class memory_resource {
+        <<std::pmr>>
+        #do_allocate(bytes, align)* void*
+        #do_deallocate(p, bytes, align)* void
+        #do_is_equal(other)* bool
+    }
+    class streambuf {
+        <<std>>
+        #overflow(ch) int_type
+        #sync() int
+        #underflow() int_type
+        #xsputn(s, n) streamsize
+    }
+    class numpunct~char~ {
+        <<std>>
+        #do_decimal_point() char
+        #do_thousands_sep() char
+        #do_grouping() string
+    }
+    exception <|-- DatabaseConnectionException
+    memory_resource <|-- BumpArenaResource
+    streambuf <|-- LoggerStreamBuf
+    numpunct~char~ <|-- EuropeanNumberPunct
+```
+
 ---
 
 ## Table of Contents
@@ -147,12 +205,12 @@ Implement a custom stream buffer whenever you need to route stream I/O (`std::os
 ### How to Implement
 - Derive from `std::streambuf` (or `std::basic_streambuf<CharT>`).
 - For **output streams**, override:
-  - `overflow(int_type c)`: Called when the buffer is full or for unbuffered characters.
-  - `sync()`: Called on flush (`std::endl`, `std::flush`).
-  - Optionally `xsputn(const char_type* s, std::streamsize count)` for optimized bulk writes.
+    - `overflow(int_type c)`: Called when the buffer is full or for unbuffered characters.
+    - `sync()`: Called on flush (`std::endl`, `std::flush`).
+    - Optionally `xsputn(const char_type* s, std::streamsize count)` for optimized bulk writes.
 - For **input streams**, override:
-  - `underflow()`: Reads the next character without advancing the get pointer.
-  - `uflow()`: Reads the next character and consumes it.
+    - `underflow()`: Reads the next character without advancing the get pointer.
+    - `uflow()`: Reads the next character and consumes it.
 
 ### Implementation Example (Redirecting `std::ostream` to a Custom Logger)
 

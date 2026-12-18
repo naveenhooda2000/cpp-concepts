@@ -11,13 +11,20 @@ In C++11, the value category system was completely redesigned to support **move 
 
 ### Value Category Hierarchy
 
+```mermaid
+flowchart TD
+    E([expression]) --> G["<b>glvalue</b><br/><i>has identity</i>"]
+    E --> R["<b>rvalue</b><br/><i>can be moved from</i>"]
+    G --> L["<b>lvalue</b><br/>identity, not movable"]
+    G --> X["<b>xvalue</b><br/>identity + movable"]
+    R --> X
+    R --> P["<b>prvalue</b><br/>no identity, movable"]
+
+    classDef leaf stroke-width:2px
+    class L,X,P leaf
 ```
-                  Expression
-                 /          \
-            glvalue        rvalue
-           /       \      /      \
-      lvalue        xvalue        prvalue
-```
+
+<div class="cpp-widget" data-widget="value-category"></div>
 
 ---
 
@@ -55,8 +62,15 @@ When **move semantics** and **rvalue references (`T&&`)** were introduced in C++
 
 `std::move` does not perform any runtime moves. It is merely a compile-time cast:
 
+```cpp
+std::move(x)  // is equivalent to  static_cast<std::remove_reference_t<decltype(x)>&&>(x)
 ```
-std::move(x) implies static_cast}<T&&>(x)
+
+```mermaid
+flowchart LR
+    A["<code>x</code><br/>lvalue"] -- "std::move(x)<br/>static_cast&lt;T&amp;&amp;&gt;" --> B["<code>std::move(x)</code><br/>xvalue"]
+    B -- "binds to" --> C["<code>T(T&amp;&amp;)</code><br/>move constructor"]
+    A -. "binds to" .-> D["<code>T(const T&amp;)</code><br/>copy constructor"]
 ```
 
 * `x` is an **lvalue** (has identity, cannot be safely moved without permission).
@@ -112,8 +126,19 @@ int main() {
 
 ### Execution Steps in C++17
 
+```mermaid
+sequenceDiagram
+    autonumber
+    participant M as main()
+    participant F as create_object()
+    Note over M: reserves storage for obj
+    M->>F: call, passing the address of obj
+    Note over F: NonMovable() is a prvalue (a recipe)
+    F->>M: constructs the object directly in obj's storage
+    Note over M,F: 0 temporaries · 0 copies · 0 moves
+```
+
 1. `NonMovable()` evaluates as a **prvalue** (a recipe for constructing `NonMovable`).
 2. `return NonMovable()` passes the recipe out of the function.
 3. `NonMovable obj = create_object();` uses the recipe to construct `obj` directly in `main`'s stack frame.
 4. Zero temporaries are created, zero move/copy constructors are called.
-5. 

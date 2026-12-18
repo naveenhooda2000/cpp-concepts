@@ -37,6 +37,16 @@ Relies on standard C++ **reference collapsing rules**:
 | `&&` + `&` | `&` | Lvalue reference |
 | `&&` + `&&` | `&&` | Rvalue reference |
 
+```mermaid
+flowchart LR
+    A{"Argument passed to<br/><code>wrapper(T&amp;&amp; arg)</code>"} -- lvalue --> B["T = U&amp;"]
+    A -- rvalue --> C["T = U"]
+    B --> D["T&amp;&amp; = U&amp; &amp;&amp;<br/>collapses to <b>U&amp;</b>"]
+    C --> E["T&amp;&amp; = <b>U&amp;&amp;</b>"]
+    D --> F["std::forward&lt;T&gt;(arg)<br/>returns <b>lvalue</b>"]
+    E --> G["std::forward&lt;T&gt;(arg)<br/>returns <b>xvalue</b>"]
+```
+
 * **If `T` is an lvalue reference type (`U&`):** Collapses to `U&` (lvalue reference).
 * **If `T` is a non-reference type (`U`) or rvalue reference (`U&&`):** Casts to `U&&` (rvalue reference).
 
@@ -46,6 +56,8 @@ constexpr T&& forward(std::remove_reference_t<T>& t) noexcept {
     return static_cast<T&&>(t);
 }
 ```
+
+<div class="cpp-widget" data-widget="forwarding-explorer"></div>
 
 ---
 
@@ -86,6 +98,29 @@ The compiler uses the output type of `std::move(x)` (an rvalue reference) to per
 
 Wrapping an object in `std::move` does **not** guarantee a move operation. The compiler falls back to copy construction under four main conditions:
 
+```mermaid
+flowchart TD
+    S(["Widget b = std::move(a);"]) --> Q1{"Is <code>a</code> const?"}
+    Q1 -- yes --> COPY1["COPY<br/>const T&amp;&amp; only binds to T(const T&amp;)"]
+    Q1 -- no --> Q2{"Move constructor?"}
+    Q2 -- "not declared" --> COPY2["COPY<br/>falls back to T(const T&amp;)"]
+    Q2 -- "= delete" --> ERR["COMPILE ERROR<br/>deleted function selected"]
+    Q2 -- "available" --> Q3{"Inside std::vector<br/>reallocation?"}
+    Q3 -- no --> MOVE1["MOVE"]
+    Q3 -- yes --> Q4{"noexcept?"}
+    Q4 -- yes --> MOVE2["MOVE"]
+    Q4 -- "no (and copyable)" --> COPY3["COPY<br/>strong exception guarantee"]
+
+    classDef move fill:#c8e6c9,stroke:#2e7d32,color:#1b5e20
+    classDef copy fill:#ffe0b2,stroke:#ef6c00,color:#7a3e00
+    classDef err fill:#ffcdd2,stroke:#c62828,color:#7f0000
+    class MOVE1,MOVE2 move
+    class COPY1,COPY2,COPY3 copy
+    class ERR err
+```
+
+<div class="cpp-widget" data-widget="move-or-copy"></div>
+
 ### Condition 1: The Object is `const`
 
 `std::move(x)` on a `const T x` casts `x` from `const T&` to `const T&&`. Move constructors accept `T&&` (non-const). Because a non-const rvalue reference cannot bind to a `const` reference, overload resolution falls back to the copy constructor (`const T&`), which can bind to `const T&&`.
@@ -123,10 +158,9 @@ ExplicitNoMove x;
 ExplicitNoMove y = std::move(x); // COMPILER ERROR (Attempting to use deleted function)
 ```
 
-### Condition 4: Container Exception Safety Constraints (`std::noexcept`)
+### Condition 4: Container Exception Safety Constraints (`noexcept`)
 
 Standard library containers (like `std::vector`) reallocate internal buffer memory when resizing. To maintain the strong exception guarantee (if an exception occurs during reallocation, the container state remains untorn and unchanged), `std::vector` uses `std::move_if_noexcept`:
 
 * If the element type's move constructor is marked **`noexcept`**, `std::vector` moves elements to the new buffer.
 * If the move constructor is **not** `noexcept` and the type is **copyable**, `std::vector` falls back to **copying** elements, ensuring it can restore the original array if a copy throws.
-* 

@@ -6,63 +6,51 @@ C++ is a strongly typed, statically typed programming language. Every entity—i
 
 ## 1. Mental Model: The C++ Type System Hierarchy
 
-The tree structure below maps out how types are organized in C++ from fundamental building blocks to user-defined structures.
+The diagram below maps out how types are organized in C++ from fundamental building blocks to user-defined structures.
 
-```text
-C++ Types
-│
-├── 1. Fundamental Types (Built-in / Primitive)
-│   ├── void (Incomplete type representing no value)
-│   ├── std::nullptr_t (Type of literal nullptr)
-│   │
-│   └── Arithmetic Types
-│       ├── Floating-Point Types
-│       │   ├── float (Single precision, typically 32-bit)
-│       │   ├── double (Double precision, typically 64-bit)
-│       │   ├── long double (Extended precision, 80-bit or 128-bit)
-│       │   └── Fixed-width / Extended (C++23: std::float32_t, std::float64_t, std::bfloat16_t, etc.)
-│       │
-│       └── Integral Types
-│           ├── bool (Boolean value: true or false)
-│           │
-│           ├── Character Types
-│           │   ├── Narrow: char, signed char, unsigned char
-│           │   └── Wide / Unicode: wchar_t, char8_t (C++20), char16_t, char32_t
-│           │
-│           └── Integer Types
-│               ├── Signed: signed char, short, int, long, long long
-│               ├── Unsigned: unsigned char, unsigned short, unsigned int, unsigned long, unsigned long long
-│               └── Fixed-Width Aliases (<cstdint>): int8_t, int32_t, uint64_t, size_t, uintptr_t, etc.
-│
-└── 2. Compound Types (Derived / User-Defined)
-    ├── Reference Types
-    │   ├── Lvalue Reference (T&)
-    │   └── Rvalue Reference (T&&)
-    │
-    ├── Pointer Types
-    │   ├── Raw Object Pointer (T*)
-    │   ├── Pointer-to-void (void*)
-    │   └── Function Pointer (R (*)(Args...))
-    │
-    ├── Pointer-to-Member Types
-    │   ├── Pointer to Data Member (T C::*)
-    │   └── Pointer to Member Function (R (C::*)(Args...))
-    │
-    ├── Array Types
-    │   ├── Fixed-Size / Bound Array (T[N])
-    │   └── Unbounded Array (T[])
-    │
-    ├── Function Types (R(Args...))
-    │
-    ├── Enumeration Types
-    │   ├── Unscoped Enum (enum Color { Red, Green })
-    │   └── Scoped Enum / Enum Class (enum class State { Idle, Running })
-    │
-    └── Class / Struct / Union Types
-        ├── struct (Default public members and inheritance)
-        ├── class (Default private members and inheritance)
-        └── union (Shares overlapping memory for members)
+```mermaid
+flowchart LR
+    T(["C++ Types"]) --> F["<b>Fundamental</b>"]
+    T --> C["<b>Compound</b>"]
+
+    F --> V["void"]
+    F --> N["std::nullptr_t"]
+    F --> A["Arithmetic"]
+    A --> FP["Floating-point"]
+    A --> IN["Integral"]
+    FP --> FP1["float · double · long double"]
+    FP --> FP2["C++23 &lt;stdfloat&gt;<br/>float16_t · float32_t · float64_t<br/>float128_t · bfloat16_t"]
+    IN --> B["bool"]
+    IN --> CH["Character"]
+    IN --> I["Integer"]
+    CH --> CH1["char · signed char · unsigned char"]
+    CH --> CH2["wchar_t · char8_t · char16_t · char32_t"]
+    I --> I1["signed: short · int · long · long long"]
+    I --> I2["unsigned variants"]
+    I --> I3["&lt;cstdint&gt; aliases<br/>int32_t · uint64_t · size_t · uintptr_t"]
+
+    C --> R["References<br/>T&amp; · T&amp;&amp;"]
+    C --> P["Pointers<br/>T* · void* · R(*)(Args...)"]
+    C --> PM["Pointer-to-member<br/>T C::* · R (C::*)(Args...)"]
+    C --> AR["Arrays<br/>T[N] · T[]"]
+    C --> FN["Functions<br/>R(Args...)"]
+    C --> E["Enumerations<br/>enum · enum class"]
+    C --> CL["Classes<br/>struct · class · union"]
+
+    click F href "#2-fundamental-types"
+    click C href "#3-compound-derived-types"
+    click FP href "#23-floating-point-types"
+    click IN href "#24-integral-types"
+    click R href "#31-reference-types"
+    click P href "#32-pointer-types"
+    click PM href "#33-pointer-to-member-types"
+    click AR href "#34-array-types"
+    click E href "#35-enumeration-types"
+    click CL href "#36-class-struct-and-union-types"
 ```
+
+!!! tip "Interactive"
+    Nodes with a dashed outline are clickable and jump to the matching section.
 
 ---
 
@@ -70,22 +58,22 @@ C++ Types
 
 Fundamental types are built directly into the language and correspond closely to hardware-level capabilities.
 
-```text
-                  ┌─── void
-                  ├─── std::nullptr_t
-Fundamental Types ┤
-                  │                  ┌─── Floating-Point Types
-                  └─── Arithmetic ───┤
-                                     └─── Integral Types (bool, char*, int*)
+```mermaid
+flowchart LR
+    FT(["Fundamental Types"]) --> V["void"]
+    FT --> N["std::nullptr_t"]
+    FT --> A["Arithmetic"]
+    A --> FP["Floating-point"]
+    A --> IT["Integral<br/>bool · char types · int types"]
 ```
 
 ### 2.1 Void (`void`)
 * Represents an empty set of values or an incomplete type.
 * Cannot be instantiated directly as a variable (e.g., `void x;` is invalid).
 * **Common uses**:
-  * Function return type indicating no value is returned.
-  * Generic untyped memory address pointer (`void*`).
-  * Explicitly empty function parameter lists (legacy C style).
+    * Function return type indicating no value is returned.
+    * Generic untyped memory address pointer (`void*`).
+    * Explicitly empty function parameter lists (legacy C style).
 
 ### 2.2 Null Pointer Type (`std::nullptr_t`)
 * The distinct type of the literal `nullptr`.
@@ -116,14 +104,14 @@ Floating-point types represent real numbers using fractional notation, typically
 C++ distinguishes between several distinct character types based on encoding standard and width:
 
 * **Narrow Characters**:
-  * `char`: Primary character type. Signedness depends on implementation/compiler flags.
-  * `signed char`: Explicitly signed 8-bit character integer.
-  * `unsigned char`: Explicitly unsigned 8-bit character integer (frequently used for raw byte inspection).
+    * `char`: Primary character type. Signedness depends on implementation/compiler flags.
+    * `signed char`: Explicitly signed 8-bit character integer.
+    * `unsigned char`: Explicitly unsigned 8-bit character integer (frequently used for raw byte inspection).
 * **Wide & Unicode Characters**:
-  * `wchar_t`: Wide character type (16 bits on Windows/MSVC, 32 bits on Linux/GCC).
-  * `char8_t`: UTF-8 character representation (C++20, distinct type from `unsigned char`).
-  * `char16_t`: UTF-16 character representation (introduced in C++11).
-  * `char32_t`: UTF-32 character representation (introduced in C++11).
+    * `wchar_t`: Wide character type (16 bits on Windows/MSVC, 32 bits on Linux/GCC).
+    * `char8_t`: UTF-8 character representation (C++20, distinct type from `unsigned char`).
+    * `char16_t`: UTF-16 character representation (introduced in C++11).
+    * `char32_t`: UTF-32 character representation (introduced in C++11).
 
 #### Integer Types
 Integers are available in both **signed** (two's complement in C++20 standard) and **unsigned** variations.
@@ -154,12 +142,12 @@ Compound types are constructed by combining fundamental types using language syn
 References act as non-null aliases to existing memory locations.
 
 * **Lvalue Reference (`T&`)**:
-  * Binds to lvalues (named objects, non-temporary expressions).
-  * `const T&` can bind to both lvalues and temporaries (rvalues), extending temporary lifetime.
+    * Binds to lvalues (named objects, non-temporary expressions).
+    * `const T&` can bind to both lvalues and temporaries (rvalues), extending temporary lifetime.
 * **Rvalue Reference (`T&&`)**:
-  * Introduced in C++11 to support **move semantics** and **perfect forwarding**.
-  * Binds exclusively to rvalues (temporaries, values returning from expressions).
-  * When combined with template type deduction (`auto&&` or `T&&`), acts as a **forwarding reference** (or universal reference).
+    * Introduced in C++11 to support **move semantics** and **perfect forwarding**.
+    * Binds exclusively to rvalues (temporaries, values returning from expressions).
+    * When combined with template type deduction (`auto&&` or `T&&`), acts as a **forwarding reference** (or universal reference).
 
 ### 3.2 Pointer Types
 Pointers hold the memory address of an object, function, or incomplete type.
@@ -215,12 +203,11 @@ TrafficLight signal = TrafficLight::Red;
 
 ### 3.6 Class, Struct, and Union Types
 
-```text
-User-Defined Aggregates
-│
-├── struct  ─── Members & inheritance are public by default
-├── class   ─── Members & inheritance are private by default
-└── union   ─── All data members share the same starting address space
+```mermaid
+flowchart LR
+    U(["User-defined class types"]) --> S["<b>struct</b><br/>members &amp; inheritance<br/><i>public</i> by default"]
+    U --> C["<b>class</b><br/>members &amp; inheritance<br/><i>private</i> by default"]
+    U --> UN["<b>union</b><br/>all members share one address<br/>only one active at a time"]
 ```
 
 * **`struct`**: Identical to `class`, except default member visibility and inheritance access specifier are `public`.
@@ -233,15 +220,16 @@ User-Defined Aggregates
 
 The C++ Standard Library (`<type_traits>`) defines higher-level formal classifications that characterize object behavior during compilation.
 
-```text
-Standard Traits Classification Overview:
-
-                  ┌─── Scalar Types (Arithmetic, Pointers, Enums, nullptr_t)
-                  ├─── Trivial Types (Trivial default ctor, copy, move, dtor)
-Standard Categories ┤
-                  ├─── Standard-Layout Types (C-compatible memory layout)
-                  ├─── Trivially Copyable Types (Safe for std::memcpy)
-                  └─── Literal Types (Usable in compile-time constexpr)
+```mermaid
+flowchart LR
+    S(["&lt;type_traits&gt;<br/>categories"]) --> SC["Scalar<br/>arithmetic · pointers · enums · nullptr_t"]
+    S --> TC["Trivially copyable<br/>safe for std::memcpy"]
+    S --> TR["Trivial<br/>trivial default ctor + trivially copyable"]
+    S --> SL["Standard-layout<br/>C-compatible memory layout"]
+    S --> LT["Literal<br/>usable in constexpr"]
+    TR --> POD["POD = trivial ∩ standard-layout<br/>(deprecated in C++20)"]
+    SL --> POD
+    TC --> TR
 ```
 
 | Type Category | Type Trait (`std::`) | Characteristics & Purpose |
@@ -251,7 +239,7 @@ Standard Categories ┤
 | **Standard-Layout** | `is_standard_layout<T>` | Has C-compatible binary memory layout. No virtual functions, no virtual base classes, and uniform member access control. Safe for C interop. |
 | **Trivially Copyable**| `is_trivially_copyable<T>` | Can be safely copied or duplicated byte-for-byte using `std::memcpy` or `std::memmove`. |
 | **POD (Plain Old Data)**| `is_pod<T>` | Combination of Trivial and Standard-Layout (deprecated in C++20 in favor of granular traits). |
-| **Literal Types** | `is_literal_type<T>` | Types that can be instantiated, manipulated, and evaluated inside `constexpr` compile-time functions. |
+| **Literal Types** | `is_literal_type<T>` *(deprecated C++17, removed C++20)* | Types that can be instantiated, manipulated, and evaluated inside `constexpr` compile-time functions. |
 
 ---
 

@@ -180,12 +180,20 @@
       instances.push({ el: el, pz: pz });
     }
 
+    // svg-pan-zoom's own fit() can overshoot on Mermaid output, so compute a
+    // "contain" scale explicitly from the viewBox and the visible area.
     function refit() {
       if (!pz) return;
       pz.resize();
-      pz.fit();
+      var sz = pz.getSizes();
+      if (!sz.viewBox.width || !sz.viewBox.height) return;
+      var target = Math.min(sz.width / sz.viewBox.width, sz.height / sz.viewBox.height, 1.25) * 0.96;
+      var initialScale = sz.realZoom / pz.getZoom();
+      pz.zoom(target / initialScale);
       pz.center();
     }
+    refit();
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(refit);
 
     toolbar.appendChild(hint);
     toolbar.appendChild(button(ICONS.zoomIn, "Zoom in", function () { pz && pz.zoomIn(); }));
