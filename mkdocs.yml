@@ -1,0 +1,126 @@
+site_name: C++ Concepts
+site_description: Deep-dive guides to modern C++ concepts with interactive diagrams.
+site_url: https://naveenhooda2000.github.io/cpp-concepts/
+repo_url: https://github.com/naveenhooda2000/cpp-concepts
+repo_name: naveenhooda2000/cpp-concepts
+edit_uri: edit/main/docs/
+
+theme:
+  name: material
+  language: en
+  icon:
+    logo: material/language-cpp
+    repo: fontawesome/brands/github
+  favicon: assets/favicon.svg
+  font:
+    text: Inter
+    code: JetBrains Mono
+  palette:
+    - media: "(prefers-color-scheme)"
+      toggle:
+        icon: material/brightness-auto
+        name: Switch to light mode
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      accent: deep purple
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      accent: deep purple
+      toggle:
+        icon: material/weather-night
+        name: Switch to system preference
+  features:
+    - navigation.instant
+    - navigation.instant.progress
+    - navigation.tracking
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - navigation.indexes
+    - toc.follow
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.code.annotate
+    - content.tabs.link
+    - content.action.edit
+
+nav:
+  - Home: index.md
+  - Value Semantics:
+      - value_semantics/index.md
+      - Value Categories & Copy Elision: value_semantics/value_categories_and_guaranteed_copy_elision.md
+      - Move Semantics & Perfect Forwarding: value_semantics/move_semantics_and_perfect_forwarding.md
+      - Special Member Functions: value_semantics/special_member_functions.md
+  - Type System:
+      - type_traits/index.md
+      - The C++ Type System: type_traits/types.md
+      - "Interview: Implementing std::decay": type_traits/type_decay.md
+  - Comparisons:
+      - The Spaceship Operator: spaceship/spaceship.md
+  - Containers:
+      - std::map vs std::unordered_map: containers/map_vs_unordered_map.md
+  - Interfaces:
+      - Standard Library Interfaces: interfaces/interfaces.md
+
+markdown_extensions:
+  - abbr
+  - admonition
+  - attr_list
+  - def_list
+  - footnotes
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.arithmatex:
+      generic: true
+  - pymdownx.details
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+  - pymdownx.highlight:
+      anchor_linenums: true
+      line_spans: __span
+      pygments_lang_class: true
+  - pymdownx.inlinehilite
+  - pymdownx.keys
+  - pymdownx.mark
+  - pymdownx.snippets
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.tasklist:
+      custom_checkbox: true
+  # Mermaid fences are rendered by our own script (assets/javascripts/diagrams.js)
+  # rather than Material's built-in renderer, so diagrams get pan/zoom,
+  # fullscreen and clickable nodes.
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: cpp-diagram
+          format: !!python/name:pymdownx.superfences.fence_div_format
+
+plugins:
+  - search
+
+extra_css:
+  - assets/stylesheets/extra.css
+
+extra_javascript:
+  - assets/javascripts/mathjax.js
+  - https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js
+  - https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js
+  - https://cdn.jsdelivr.net/npm/svg-pan-zoom@3.6.2/dist/svg-pan-zoom.min.js
+  - assets/javascripts/diagrams.js
+  - assets/javascripts/widgets.js
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/naveenhooda2000/cpp-concepts
