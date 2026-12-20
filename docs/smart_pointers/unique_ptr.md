@@ -106,7 +106,20 @@ Before we can move ownership around, we need two basic operations:
 * **`reset(p)`** deletes the current object (if any) and takes ownership of `p` instead.
 
 ```cpp
---8<-- "snippets/smart_pointers/unique_ptr.hpp:modifiers"
+// Give up ownership without deleting: the caller is now responsible.
+[[nodiscard]] T* release() noexcept {
+    return std::exchange(ptr_, nullptr);
+}
+
+// Delete the current object (if any) and own p instead.
+void reset(T* p = nullptr) noexcept {
+    T* old = std::exchange(ptr_, p);  // 1. install the new pointer first,
+    delete old;                       // 2. then delete the old object
+}
+
+void swap(unique_ptr& other) noexcept {
+    std::swap(ptr_, other.ptr_);
+}
 ```
 
 `std::exchange(ptr_, p)` stores `p` into `ptr_` and returns the old value, all in one
@@ -140,7 +153,17 @@ a **move** means: the source gives its pointer to the destination and is left em
 With `release()` and `reset()`, the move operations are one line each:
 
 ```cpp
---8<-- "snippets/smart_pointers/unique_ptr.hpp:move"
+unique_ptr(unique_ptr&& other) noexcept : ptr_(other.release()) {}
+
+unique_ptr& operator=(unique_ptr&& other) noexcept {
+    reset(other.release());           // safe even for p = std::move(p)
+    return *this;
+}
+
+unique_ptr& operator=(std::nullptr_t) noexcept {   // p = nullptr; means p.reset();
+    reset();
+    return *this;
+}
 ```
 
 Read `reset(other.release())` from the inside out:
@@ -177,7 +200,10 @@ Try it: run these statements in any order, including the ones that go wrong.
 ## Step 5. Make It Feel Like a Pointer
 
 ```cpp
---8<-- "snippets/smart_pointers/unique_ptr.hpp:observers"
+T* get() const noexcept { return ptr_; }
+T& operator*() const noexcept { return *ptr_; }
+T* operator->() const noexcept { return ptr_; }
+explicit operator bool() const noexcept { return ptr_ != nullptr; }
 ```
 
 Three details are worth a closer look:
@@ -199,30 +225,77 @@ int n = p;                  // error, as it should be
 auto x = p + 1;             // error, as it should be
 ```
 
+!!! abstract "Checkpoint: a working `unique_ptr`"
+    Steps 1–5 together give a complete, usable `unique_ptr<T>`. Its only limitation is that
+    `delete` is written directly into the destructor and `reset()`, so it can only manage
+    objects created with `new`. Step 6 removes that limitation.
+
 ---
 
 ## Step 6. Custom Deleters at Zero Cost
 
-Not everything is released with `delete`. C APIs hand out resources you must free with a
-specific function, such as `fclose`, `sqlite3_close` or `free`. So the **deleter** becomes a
-template parameter, with a default that calls `delete`:
+Our `unique_ptr` always frees with `delete`. That's wrong for many pointers:
+
+| How you got the pointer | How you must free it |
+| :--- | :--- |
+| `new widget` | `delete p` |
+| `new int[10]` | `delete[] p` |
+| `std::fopen("log.txt", "w")` | `std::fclose(p)` |
+| `std::malloc(100)` | `std::free(p)` |
+
+So we make *how to free* replaceable. Instead of calling `delete` itself, the `unique_ptr`
+stores a small object called a **deleter**, in a new member `del_`, and asks it to do the
+freeing:
+
+* `ptr_` is **what** to free.
+* `del_` is **how** to free it.
+
+A deleter is any object you can call like a function with the pointer: `del_(ptr_)`. The
+default one, `default_delete`, is a tiny struct whose `operator()` simply calls `delete`, so
+by default `del_(ptr_)` does exactly what `delete ptr_` did before:
 
 ```cpp
 --8<-- "snippets/smart_pointers/unique_ptr.hpp:default_delete"
 ```
 
-The deleter is stored as a member next to the pointer. Every place that used to say
-`delete ptr_` now says `del_(ptr_)`:
+(The converting constructor lets a `default_delete<derived>` turn into a
+`default_delete<base>`; Step 8 needs it. The `T[]` version is for Step 9.)
+
+### What changes in the class
+
+The deleter's type becomes a second template parameter `D`, with `default_delete<T>` as
+the default, so `unique_ptr<widget>` still works unchanged. Then every place that touched
+`delete`, or that moves or swaps the pointer, now also handles `del_`:
+
+| Where | Steps 1–5 | Step 6 |
+| :--- | :--- | :--- |
+| Template | `template <class T>` | `template <class T, class D = default_delete<T>>` |
+| New member | | `[[no_unique_address]] D del_{};` |
+| New constructor | | `unique_ptr(T* p, D d) : ptr_(p), del_(std::move(d)) {}` |
+| Destructor | `delete ptr_;` | `if (ptr_) del_(ptr_);` |
+| `reset()` | `delete old;` | `if (old) del_(old);` |
+| Move constructor | `: ptr_(other.release())` | `: ptr_(other.release()), del_(std::move(other.del_))` |
+| Move assignment | `reset(other.release());` | `reset(other.release());` then `del_ = std::move(other.del_);` |
+| `swap()` | swaps `ptr_` | swaps `ptr_` **and** `del_` |
+| New accessor | | `D& get_deleter()` returns `del_` |
+
+(Why `if (ptr_)` now? `delete nullptr` is a harmless no-op, but a custom deleter such as
+`fclose` might not accept a null pointer, so we only call it when there's something to free.)
+
+After the change, the two members look like this:
 
 ```cpp
 template <class T, class D = default_delete<T>>
 class unique_ptr {
-    // ... everything from steps 1-5, with del_(ptr_) instead of delete ptr_ ...
+    // ...
 private:
-    T* ptr_ = nullptr;
-    [[no_unique_address]] D del_{};      // takes no space when D is empty
+    T* ptr_ = nullptr;                   // what to free
+    [[no_unique_address]] D del_{};      // how to free it (0 bytes when D is empty)
 };
 ```
+
+The finished versions of every member are in
+[the complete implementation](#the-complete-implementation) below.
 
 ### Why `[[no_unique_address]]`?
 

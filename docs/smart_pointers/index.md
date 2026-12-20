@@ -92,7 +92,8 @@ flowchart LR
     [`unique_ptr.hpp`](https://github.com/naveenhooda2000/cpp-concepts/blob/main/snippets/smart_pointers/unique_ptr.hpp)
     and
     [`shared_ptr.hpp`](https://github.com/naveenhooda2000/cpp-concepts/blob/main/snippets/smart_pointers/shared_ptr.hpp),
-    and every code snippet on these pages is pulled straight from them.
+    and the finished code on these pages is pulled straight from them. (Early steps show
+    simpler versions that the later steps grow into the final code.)
     [`tests/smart_pointers_test.cpp`](https://github.com/naveenhooda2000/cpp-concepts/blob/main/tests/smart_pointers_test.cpp)
     runs them under AddressSanitizer, UndefinedBehaviorSanitizer and ThreadSanitizer.
 
