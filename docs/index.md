@@ -9,7 +9,7 @@ hide:
 # C++ Concepts
 
 Deep-dive guides to modern C++ (C++11 → C++23): value semantics, the type system,
-comparisons, containers and standard library customization points. Every topic has
+comparisons, containers, standard library customization points, concurrency and smart pointers. Every topic has
 **interactive diagrams** and hands-on widgets you can play with.
 
 [Start learning :material-arrow-right:](value_semantics/value_categories_and_guaranteed_copy_elision.md){ .md-button .md-button--primary }
@@ -32,6 +32,7 @@ flowchart LR
     SP --> CT["map vs<br/>unordered_map"]
     CT --> IF["Standard Library<br/>Interfaces"]
     SMF --> IF
+    SMF --> SPT["Smart Pointers<br/>from Scratch"]
     IF --> TH["Concurrency:<br/>Threads &amp; Sync"]
     TH --> MM["Memory Model<br/>&amp; Barriers"]
 
@@ -45,6 +46,7 @@ flowchart LR
     click IF href "interfaces/interfaces/"
     click TH href "threads/"
     click MM href "memory_model/"
+    click SPT href "smart_pointers/"
 ```
 
 ## Topics
@@ -123,12 +125,25 @@ flowchart LR
     [Memory orders](memory_model/memory_orders.md) ·
     [Fences](memory_model/fences.md)
 
+-   :material-arrow-decision:{ .lg .middle } **Smart Pointers**
+
+    ---
+
+    Build `unique_ptr`, `shared_ptr` and `weak_ptr` from scratch: RAII, move-only
+    ownership, control blocks, atomic reference counts and breaking cycles.
+
+    [:octicons-arrow-right-24: Overview](smart_pointers/index.md) ·
+    [unique_ptr](smart_pointers/unique_ptr.md) ·
+    [shared_ptr](smart_pointers/shared_ptr.md) ·
+    [weak_ptr](smart_pointers/weak_ptr.md)
+
 -   :material-gesture-tap:{ .lg .middle } **Interactive widgets**
 
     ---
 
     Generate special member functions, quiz yourself on value categories,
-    provoke data races and deadlocks, break sequential consistency, and watch a red-black tree rebalance live.
+    provoke data races and deadlocks, break sequential consistency, watch reference counts
+    rise and fall, and watch a red-black tree rebalance live.
 
     [:octicons-arrow-right-24: Try the SMF generator](value_semantics/special_member_functions.md#interactive-generator)
 

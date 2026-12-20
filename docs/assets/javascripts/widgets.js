@@ -1778,6 +1778,485 @@
     render();
   }
 
+  // ------------------------------------------------ smart pointer playgrounds
+
+  // A theme-aware SVG canvas that reuses the .fig figure styles.
+  var figCounter = 0;
+  function figCanvas(w, label) {
+    var id = "wfig" + ++figCounter;
+    var svg = svgEl("svg", { class: "fig w-sp-svg", role: "img", "aria-label": label });
+    var defs = svgEl("defs");
+    [["a", "ah"], ["a1", "ah-t1"], ["a3", "ah-t3"]].forEach(function (m) {
+      var mk = svgEl("marker", {
+        id: id + "-" + m[0], viewBox: "0 0 10 10", refX: 9, refY: 5,
+        markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse",
+      });
+      mk.appendChild(svgEl("path", { d: "M0,0 L10,5 L0,10 z", class: m[1] }));
+      defs.appendChild(mk);
+    });
+    var layer = svgEl("g");
+    svg.appendChild(defs);
+    svg.appendChild(layer);
+    var c = {
+      svg: svg,
+      clear: function (hgt) {
+        layer.innerHTML = "";
+        svg.setAttribute("viewBox", "0 0 " + w + " " + hgt);
+      },
+      group: function (cls) {
+        var g = svgEl("g", cls ? { class: cls } : {});
+        layer.appendChild(g);
+        return g;
+      },
+      rect: function (g, x, y, rw, rh, cls) {
+        g.appendChild(svgEl("rect", { x: x, y: y, width: rw, height: rh, rx: 7, class: cls }));
+      },
+      text: function (g, x, y, s, cls, anchor) {
+        var t = svgEl("text", { x: x, y: y, class: cls || "", "text-anchor": anchor || "start" });
+        t.textContent = s;
+        g.appendChild(t);
+      },
+      arrow: function (g, x1, y1, x2, y2, cls, marker) {
+        var mx = (x1 + x2) / 2;
+        g.appendChild(svgEl("path", {
+          d: "M" + x1 + "," + y1 + " C" + mx + "," + y1 + " " + mx + "," + y2 + " " + x2 + "," + y2,
+          class: cls, "marker-end": "url(#" + id + "-" + marker + ")",
+        }));
+      },
+    };
+    return c;
+  }
+
+  function actionButton(label, onclick) {
+    return h("button", { type: "button", class: "w-btn", onclick: onclick }, [code(label)]);
+  }
+
+  function uniqueOwnership(el) {
+    var body = frame(
+      el,
+      "unique_ptr ownership playground",
+      "Run the statements in any order. Watch who owns each widget, when ~widget() runs, and what the compiler refuses to build."
+    );
+    var SLOTS = ["a", "b", "c"];
+    var cv = figCanvas(600, "Which unique_ptr owns which widget");
+    var verdict = h("div", { class: "w-callout" });
+    var log = h("div", { class: "w-log" });
+    var s, buttons = [];
+
+    function fresh() {
+      return { slot: { a: null, b: null, c: null }, raw: { kind: "null" }, objs: [], next: 1, ended: false };
+    }
+    function find(id) {
+      for (var i = 0; i < s.objs.length; i++) if (s.objs[i].id === id) return s.objs[i];
+      return null;
+    }
+    function owner(id) {
+      for (var i = 0; i < SLOTS.length; i++) if (s.slot[SLOTS[i]] === id) return SLOTS[i];
+      return null;
+    }
+    function destroy(id, out) {
+      var o = find(id);
+      o.state = "dead";
+      out.push(["~widget() runs for widget #" + id, "is-t2"]);
+    }
+    function assign(dst, id, out) {
+      var old = s.slot[dst];
+      s.slot[dst] = id;              // install the new pointer first, like reset()
+      if (old !== null) destroy(old, out);
+    }
+    function leakCheck(out) {
+      s.objs.forEach(function (o) {
+        var rawHolds = s.raw.kind === "own" && s.raw.id === o.id;
+        if (o.state === "alive" && owner(o.id) === null && !rawHolds) {
+          o.state = "leaked";
+          out.push(["widget #" + o.id + " has no owner and no pointer left: LEAKED", "is-bad"]);
+        }
+      });
+    }
+
+    var ACTIONS = [
+      { label: "a = make_unique<widget>();", run: function (out) {
+        var id = s.next++;
+        s.objs.push({ id: id, state: "alive" });
+        out.push(["new widget #" + id, ""]);
+        var had = s.slot.a;
+        assign("a", id, out);
+        return had !== null
+          ? "a already owned widget #" + had + ", so assigning a new object destroys the old one first. No leak."
+          : "a now owns widget #" + id + ". Nobody has to remember to delete it.";
+      } },
+      { label: "b = std::move(a);", run: function (out) { return move("a", "b", out); } },
+      { label: "c = std::move(b);", run: function (out) { return move("b", "c", out); } },
+      { label: "b = a;", run: function (out) {
+        out.push(["error: call to deleted copy assignment operator", "is-bad"]);
+        return "Compile error: unique_ptr's copy assignment is deleted. Two owners would mean two deletes, so the compiler refuses. Use std::move to transfer ownership instead.";
+      }, bad: true },
+      { label: "c.reset();", run: function (out) {
+        if (s.slot.c === null) return "c is already empty: reset() does nothing.";
+        var id = s.slot.c;
+        assign("c", null, out);
+        return "reset() deleted widget #" + id + " right now, instead of waiting for c to go out of scope.";
+      } },
+      { label: "widget* raw = c.release();", run: function (out) {
+        var id = s.slot.c;
+        s.slot.c = null;
+        var prev = s.raw;
+        s.raw = id === null ? { kind: "null" } : { kind: "own", id: id };
+        leakCheck(out);
+        if (id === null) return "c was empty, so release() returns nullptr." + (prev.kind === "own" ? " raw's old widget lost its last pointer." : "");
+        return "c lets go WITHOUT deleting. widget #" + id + " is now your problem: only a manual delete raw frees it.";
+      } },
+      { label: "delete raw;", run: function (out) {
+        if (s.raw.kind === "null") return "delete on a null pointer is a harmless no-op.";
+        if (s.raw.kind === "dangling") {
+          out.push(["double delete of widget #" + s.raw.id + ": undefined behavior", "is-bad"]);
+          return "Undefined behavior: widget #" + s.raw.id + " was already deleted. raw still holds its old address (it dangles). Exactly the bug unique_ptr prevents.";
+        }
+        var id = s.raw.id;
+        destroy(id, out);
+        s.raw = { kind: "dangling", id: id };
+        return "widget #" + id + " is freed, but raw still holds its address: it now dangles. Deleting it again would be undefined behavior.";
+      } },
+      { label: "}  // end of scope", run: function (out) {
+        ["c", "b", "a"].forEach(function (n) {
+          if (s.slot[n] !== null) {
+            out.push(["~unique_ptr() for " + n, ""]);
+            assign(n, null, out);
+          }
+        });
+        s.ended = true;
+        var leaked = s.objs.filter(function (o) { return o.state === "alive"; });
+        leaked.forEach(function (o) {
+          o.state = "leaked";
+          out.push(["widget #" + o.id + " was never deleted: LEAKED", "is-bad"]);
+        });
+        return leaked.length
+          ? "c, b and a were destroyed in reverse order and deleted what they owned. But raw is a plain pointer: its destructor does nothing, so widget #" + leaked[0].id + " leaked."
+          : "c, b and a were destroyed in reverse order, and each deleted what it owned. Every widget is gone, with no delete in sight. Press Reset to start again.";
+      } },
+    ];
+
+    function move(src, dst, out) {
+      var id = s.slot[src];
+      var old = s.slot[dst];
+      s.slot[src] = null;
+      assign(dst, id, out);
+      if (id === null) {
+        return src + " was empty, so " + dst + " becomes empty too" + (old !== null ? " and its old widget #" + old + " is destroyed." : ".");
+      }
+      return "Ownership of widget #" + id + " moved from " + src + " to " + dst + ". Two pointer writes: the widget itself didn't move." +
+        (old !== null ? " " + dst + "'s old widget #" + old + " was destroyed." : "");
+    }
+
+    function act(a) {
+      // objects destroyed by the previous statement were shown faded once; drop them now
+      s.objs = s.objs.filter(function (o) { return o.state !== "dead"; });
+      var out = [["> " + a.label, a.bad ? "is-bad" : "is-t1"]];
+      var explain = a.run(out);
+      verdict.className = "w-callout" + (out.some(function (m) { return m[1] === "is-bad"; }) ? " is-bad" : " is-ok");
+      verdict.textContent = explain;
+      out.reverse().forEach(function (m) {
+        log.insertBefore(h("div", { class: m[1], text: m[0] }), log.firstChild);
+      });
+      render();
+    }
+
+    function render() {
+      var shown = s.objs;
+      var hgt = Math.max(250, 24 + shown.length * 62);
+      cv.clear(hgt);
+      var g = cv.group();
+      var slotY = {};
+      SLOTS.concat(["raw"]).forEach(function (n, i) {
+        var y = 24 + i * 56;
+        slotY[n] = y;
+        var isRaw = n === "raw";
+        cv.text(g, 14, y + 22, isRaw ? "widget* raw" : "unique_ptr " + n, "mono small bold");
+        var val, cls = isRaw ? "box" : "t1";
+        if (isRaw) {
+          if (s.raw.kind === "null") val = "nullptr";
+          else if (s.raw.kind === "own") val = "→ #" + s.raw.id;
+          else { val = "dangling ✘"; cls = "bad"; }
+        } else {
+          val = s.slot[n] === null ? "nullptr" : "→ widget #" + s.slot[n];
+        }
+        cv.rect(g, 130, y, 120, 34, cls);
+        cv.text(g, 190, y + 22, val, "mono small", "middle");
+      });
+      cv.text(g, 400, 14, "heap", "small bold", "middle");
+      shown.forEach(function (o, k) {
+        var y = 24 + k * 62;
+        var own = owner(o.id);
+        var rawHolds = s.raw.kind === "own" && s.raw.id === o.id;
+        var cls = "t2", sub = "owned by " + own;
+        if (o.state === "dead") { cls = "frame"; sub = "~widget() ran"; }
+        else if (o.state === "leaked") { cls = "bad"; sub = "LEAKED: never deleted"; }
+        else if (!own) { cls = "sh"; sub = "owned by nobody: delete raw!"; }
+        var og = cv.group(o.state === "dead" ? "gone" : "");
+        cv.rect(og, 330, y, 230, 46, cls);
+        cv.text(og, 445, y + 20, "widget #" + o.id, "bold", "middle");
+        cv.text(og, 445, y + 36, sub, o.state === "leaked" ? "small txt-bad" : "small", "middle");
+        if (own) cv.arrow(g, 250, slotY[own] + 17, 328, y + 23, "line-t1", "a1");
+        if (rawHolds) cv.arrow(g, 250, slotY.raw + 17, 328, y + 23, "line dashed", "a");
+      });
+      buttons.forEach(function (b) { b.disabled = s.ended; });
+    }
+
+    function reset() {
+      s = fresh();
+      log.innerHTML = "";
+      verdict.className = "w-callout";
+      verdict.textContent = "Start with a = make_unique<widget>(), then move it around. Try b = a too.";
+      render();
+    }
+
+    buttons = ACTIONS.map(function (a) { return actionButton(a.label, function () { act(a); }); });
+    body.appendChild(h("div", { class: "w-sp-actions" }, buttons));
+    body.appendChild(h("div", { class: "w-svg-wrap" }, [cv.svg]));
+    body.appendChild(verdict);
+    body.appendChild(h("div", { class: "w-row" }, [
+      h("button", { type: "button", class: "w-btn w-btn-primary", text: "Reset", onclick: reset }),
+    ]));
+    body.appendChild(log);
+    reset();
+  }
+
+  function refcountLab(el) {
+    var weakMode = el.dataset.mode === "weak";
+    var body = frame(
+      el,
+      weakMode ? "weak_ptr lab" : "shared_ptr reference count lab",
+      weakMode
+        ? "A weak_ptr watches the control block without owning the object. Find the moment the object dies while the control block lives on."
+        : "Copy, move and reset shared_ptrs and watch the count in the control block. The object dies when the count reaches 0."
+    );
+    var SH = weakMode ? ["p1", "p2", "q"] : ["p1", "p2", "p3"];
+    var WK = weakMode ? ["w"] : [];
+    var inplace = true;
+    var cv = figCanvas(600, "shared_ptrs, weak_ptrs and their control blocks");
+    var verdict = h("div", { class: "w-callout" });
+    var log = h("div", { class: "w-log" });
+    var s, makeBtn;
+
+    function fresh() {
+      var slot = {};
+      SH.concat(WK).forEach(function (n) { slot[n] = null; });
+      return { slot: slot, blocks: [], next: 1 };
+    }
+    function blk(id) {
+      for (var i = 0; i < s.blocks.length; i++) if (s.blocks[i].id === id) return s.blocks[i];
+      return null;
+    }
+    function maybeFree(b, out) {
+      if (b.strong === 0 && b.weak === 0) {
+        b.freed = true;
+        out.push(["control block #" + b.id + " freed" + (b.inplace ? " (with the object's memory)" : ""), "is-t2"]);
+      }
+    }
+    function releaseStrong(id, out) {
+      var b = blk(id);
+      b.strong--;
+      if (b.strong === 0) {
+        b.obj = false;
+        out.push(["strong count hit 0: ~widget() runs for object #" + id, "is-t2"]);
+        maybeFree(b, out);
+      }
+    }
+    function releaseWeak(id, out) {
+      var b = blk(id);
+      b.weak--;
+      maybeFree(b, out);
+    }
+    function setShared(dst, id, out) {   // copy semantics: count the new one, then release the old
+      if (id !== null) blk(id).strong++;
+      var old = s.slot[dst];
+      s.slot[dst] = id;
+      if (old !== null) releaseStrong(old, out);
+    }
+    function count(n) {
+      var id = s.slot[n];
+      return id === null ? 0 : blk(id).strong;
+    }
+
+    function makeLabel() {
+      return inplace ? "p1 = make_shared<widget>();" : "p1 = shared_ptr<widget>(new widget);";
+    }
+    var ACTIONS = [
+      { make: true, run: function (out) {
+        var id = s.next++;
+        s.blocks.push({ id: id, strong: 0, weak: 0, obj: true, freed: false, inplace: inplace });
+        out.push([inplace ? "one allocation: control block + object #" + id : "two allocations: object #" + id + ", then its control block", ""]);
+        var old = s.slot.p1;
+        setShared("p1", id, out);
+        return "p1 owns object #" + id + " with strong count 1." + (old !== null ? " p1's old object lost one owner." : "");
+      } },
+      { label: "p2 = p1;", run: function (out) {
+        setShared("p2", s.slot.p1, out);
+        return s.slot.p1 === null ? "p1 is empty, so p2 becomes empty." : "Copying adds an owner: the shared count is now " + count("p1") + ". Both point at the same control block.";
+      } },
+    ];
+    if (!weakMode) {
+      ACTIONS.push(
+        { label: "p3 = p2;", run: function (out) {
+          setShared("p3", s.slot.p2, out);
+          return s.slot.p2 === null ? "p2 is empty, so p3 becomes empty." : "Another copy, another owner: count = " + count("p3") + ".";
+        } },
+        { label: "p3 = std::move(p1);", run: function (out) {
+          var id = s.slot.p1;
+          var old = s.slot.p3;
+          s.slot.p1 = null;
+          s.slot.p3 = id;
+          if (old !== null) releaseStrong(old, out);
+          if (id === null) return "p1 was empty, so p3 is now empty too.";
+          if (old === id) return "p3 takes over p1's ownership (p1 is now empty) and releases its own old reference to the same object: count = " + count("p3") + ".";
+          return "A move steals p1's pointers, so the count doesn't change: the owner just changed names (p1 is now empty)." + (old !== null ? " p3's previous object lost an owner." : "");
+        } }
+      );
+    } else {
+      ACTIONS.push(
+        { label: "w = p1;", run: function (out) {
+          var id = s.slot.p1;
+          if (id !== null) blk(id).weak++;
+          var old = s.slot.w;
+          s.slot.w = id;
+          if (old !== null) releaseWeak(old, out);
+          return id === null ? "p1 is empty, so w watches nothing." : "w watches object #" + id + ". The strong count is unchanged: a weak_ptr is not an owner.";
+        } },
+        { label: "q = w.lock();", run: function (out) {
+          var id = s.slot.w;
+          if (id !== null && blk(id).strong > 0) {
+            setShared("q", id, out);
+            return "lock() found the object alive and made q a new owner (count " + count("q") + "). While q exists, the object can't die.";
+          }
+          setShared("q", null, out);
+          out.push(["lock() returned an empty shared_ptr", ""]);
+          return id === null ? "w is empty, so lock() returns an empty shared_ptr." : "The object is already gone (expired), so lock() returns an empty shared_ptr. No dangling pointer.";
+        } }
+      );
+    }
+    SH.forEach(function (n) {
+      ACTIONS.push({ label: n + ".reset();", run: function (out) {
+        if (s.slot[n] === null) return n + " is already empty.";
+        var id = s.slot[n];
+        setShared(n, null, out);
+        var b = blk(id);
+        if (b.obj) return n + " gave up ownership. The count is now " + b.strong + ", so the object stays alive.";
+        if (!b.freed) return "That was the last owner: the object is destroyed. The control block survives because weak_ptr w still needs to answer expired()." +
+          (b.inplace ? " With make_shared the object's memory is part of that block, so it isn't returned yet." : "");
+        return "That was the last owner and no weak_ptrs remain: the object and its control block are both gone.";
+      } });
+    });
+    WK.forEach(function (n) {
+      ACTIONS.push({ label: n + ".reset();", run: function (out) {
+        if (s.slot[n] === null) return n + " is already empty.";
+        var id = s.slot[n];
+        s.slot[n] = null;
+        releaseWeak(id, out);
+        return blk(id).freed ? "The last reference of any kind is gone, so the control block is freed." : "w stopped watching. The owners are unaffected.";
+      } });
+      ACTIONS.push({ label: n + ".expired();", run: function (out) {
+        var id = s.slot[n];
+        var e = id === null || blk(id).strong === 0;
+        out.push(["w.expired() == " + e, ""]);
+        return "expired() reads the strong count from the control block: " + (id === null ? "w is empty" : "use_count() = " + blk(id).strong) + ", so it returns " + e + ".";
+      } });
+    });
+
+    function act(a) {
+      // blocks freed by the previous statement were shown faded once; drop them now
+      s.blocks = s.blocks.filter(function (b) { return !b.freed; });
+      var out = [["> " + (a.make ? makeLabel() : a.label), "is-t1"]];
+      var explain = a.run(out);
+      verdict.className = "w-callout is-ok";
+      verdict.textContent = explain;
+      out.reverse().forEach(function (m) {
+        log.insertBefore(h("div", { class: m[1], text: m[0] }), log.firstChild);
+      });
+      render();
+    }
+
+    function render() {
+      var names = SH.concat(WK);
+      var shown = s.blocks;
+      var hgt = Math.max(30 + names.length * 56, 30 + shown.length * 118, 200);
+      cv.clear(hgt);
+      var g = cv.group();
+      var blockY = {};
+      shown.forEach(function (b, k) {
+        var y = 20 + k * 118;
+        blockY[b.id] = y;
+        var bg = cv.group(b.freed ? "gone" : "");
+        if (b.inplace) {
+          cv.rect(bg, 318, y, 268, 100, "frame");
+          cv.text(bg, 452, y + 15, b.freed ? "allocation freed" : "one allocation", "small bold", "middle");
+        } else {
+          cv.text(bg, 388, y + 15, b.freed ? "freed" : "allocation 1", "small", "middle");
+          cv.text(bg, 516, y + 15, b.obj ? "allocation 2" : "freed", "small", "middle");
+        }
+        cv.rect(bg, 330, y + 24, 116, 66, "sh");
+        cv.text(bg, 388, y + 41, "control block", "small bold", "middle");
+        cv.text(bg, 388, y + 60, "strong " + b.strong, "mono", "middle");
+        cv.text(bg, 388, y + 79, "weak " + b.weak, "mono", "middle");
+        if (b.obj) {
+          cv.rect(bg, 460, y + 24, 112, 66, "t2");
+          cv.text(bg, 516, y + 52, "widget #" + b.id, "bold", "middle");
+          cv.text(bg, 516, y + 70, "alive", "small", "middle");
+        } else {
+          cv.rect(bg, 460, y + 24, 112, 66, "frame");
+          cv.text(bg, 516, y + 52, "~widget() ran", "small bold", "middle");
+          cv.text(bg, 516, y + 70, b.inplace && !b.freed ? "memory still held" : "memory freed", b.inplace && !b.freed ? "small txt-bad" : "small", "middle");
+        }
+      });
+      names.forEach(function (n, i) {
+        var y = 24 + i * 56;
+        var isWeak = WK.indexOf(n) !== -1;
+        var id = s.slot[n];
+        cv.text(g, 14, y + 22, (isWeak ? "weak_ptr " : "shared_ptr ") + n, "mono small bold");
+        cv.rect(g, 140, y, 120, 34, isWeak ? "t3" : "t1");
+        var val;
+        if (id === null) val = "empty";
+        else if (isWeak) val = blk(id).strong ? "watching" : "expired";
+        else val = "use_count " + blk(id).strong;
+        cv.text(g, 200, y + 22, val, "mono small", "middle");
+        if (id !== null && blockY[id] !== undefined) {
+          cv.arrow(g, 260, y + 17, 328, blockY[id] + 57, isWeak ? "line-t3 dashed" : "line-t1", isWeak ? "a3" : "a1");
+        }
+      });
+    }
+
+    function reset() {
+      s = fresh();
+      log.innerHTML = "";
+      verdict.className = "w-callout";
+      verdict.textContent = weakMode
+        ? "Try: make the object, w = p1, then reset both owners. Is w.lock() still able to give you the object?"
+        : "Start with " + makeLabel() + " then copy it around.";
+      render();
+    }
+
+    body.appendChild(chips([
+      { label: "make_shared<widget>()", title: "object and control block in one allocation" },
+      { label: "shared_ptr<widget>(new widget)", title: "separate allocations" },
+    ], 0, function (i) {
+      inplace = i === 0;
+      makeBtn.firstChild.textContent = makeLabel();
+    }));
+    var buttons = ACTIONS.map(function (a) {
+      var b = actionButton(a.make ? makeLabel() : a.label, function () { act(a); });
+      if (a.make) makeBtn = b;
+      return b;
+    });
+    body.appendChild(h("div", { class: "w-sp-actions" }, buttons));
+    body.appendChild(h("div", { class: "w-svg-wrap" }, [cv.svg]));
+    body.appendChild(verdict);
+    body.appendChild(h("div", { class: "w-row" }, [
+      h("button", { type: "button", class: "w-btn w-btn-primary", text: "Reset", onclick: reset }),
+      weakMode ? h("span", { class: "w-small w-muted", text: "“weak” counts weak_ptrs. The real weak_ counter is one higher while any owner exists." }) : null,
+    ]));
+    body.appendChild(log);
+    reset();
+  }
+
   // ------------------------------------------------------------------ mount
 
   var WIDGETS = {
@@ -1794,6 +2273,8 @@
     "store-buffer-sim": storeBufferSim,
     "litmus-lab": litmusLab,
     "fence-explorer": fenceExplorer,
+    "unique-ownership": uniqueOwnership,
+    "refcount-lab": refcountLab,
   };
 
   function mountAll() {

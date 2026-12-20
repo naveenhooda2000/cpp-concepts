@@ -226,6 +226,11 @@
 
   async function renderAll(force) {
     if (!window.mermaid) return;
+    // Mermaid sizes nodes by measuring text; measuring before the web font arrives
+    // produces boxes too small for their labels.
+    if (document.fonts && document.fonts.ready) {
+      try { await document.fonts.ready; } catch (e) { /* render with fallback metrics */ }
+    }
     configureMermaid();
     var nodes = document.querySelectorAll("div.cpp-diagram");
     for (var i = 0; i < nodes.length; i++) {

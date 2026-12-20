@@ -16,7 +16,26 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Smart pointer tests (ASan + UBSan)
+        run: |
+          g++ -std=c++20 -Wall -Wextra -g -Isnippets/smart_pointers \
+              -fsanitize=address,undefined -fno-sanitize-recover=all \
+              tests/smart_pointers_test.cpp -o sp_asan
+          ./sp_asan
+      - name: Smart pointer tests (TSan)
+        run: |
+          # TSan can't map its shadow memory with the runner's default ASLR entropy
+          sudo sysctl vm.mmap_rnd_bits=28
+          g++ -std=c++20 -g -O1 -Isnippets/smart_pointers -fsanitize=thread -DTHREADS_ONLY \
+              tests/smart_pointers_test.cpp -o sp_tsan
+          ./sp_tsan
+
   build:
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -32,6 +32,8 @@ class Fig:
 
     def text(self, x, y, s, cls="", anchor="start"):
         a = f' text-anchor="{anchor}"' if anchor != "start" else ""
+        if "  " in s:  # keep code alignment: SVG collapses runs of spaces by default
+            a += ' xml:space="preserve"'
         self.add(f'<text x="{x}" y="{y}" class="{cls}"{a}>{esc(s)}</text>')
 
     def line(self, x1, y1, x2, y2, cls="line", arrow=None, extra=""):

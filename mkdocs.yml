@@ -81,6 +81,11 @@ nav:
       - Atomics: memory_model/atomics.md
       - Memory Orders: memory_model/memory_orders.md
       - Fences & Barriers: memory_model/fences.md
+  - Smart Pointers:
+      - smart_pointers/index.md
+      - Build unique_ptr: smart_pointers/unique_ptr.md
+      - Build shared_ptr: smart_pointers/shared_ptr.md
+      - Build weak_ptr: smart_pointers/weak_ptr.md
 
 markdown_extensions:
   - abbr
@@ -107,6 +112,7 @@ markdown_extensions:
   - pymdownx.mark
   - pymdownx.snippets:
       check_paths: true
+      dedent_subsections: true
   - pymdownx.tabbed:
       alternate_style: true
   - pymdownx.tasklist:
