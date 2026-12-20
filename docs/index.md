@@ -32,6 +32,7 @@ flowchart LR
     SP --> CT["map vs<br/>unordered_map"]
     CT --> IF["Standard Library<br/>Interfaces"]
     SMF --> IF
+    IF --> TH["Concurrency:<br/>Threads &amp; Sync"]
 
     click VC href "value_semantics/value_categories_and_guaranteed_copy_elision/"
     click MS href "value_semantics/move_semantics_and_perfect_forwarding/"
@@ -41,6 +42,7 @@ flowchart LR
     click SP href "spaceship/spaceship/"
     click CT href "containers/map_vs_unordered_map/"
     click IF href "interfaces/interfaces/"
+    click TH href "threads/"
 ```
 
 ## Topics
@@ -95,12 +97,24 @@ flowchart LR
 
     [:octicons-arrow-right-24: Standard library interfaces](interfaces/interfaces.md)
 
+-   :material-lan-connect:{ .lg .middle } **Concurrency**
+
+    ---
+
+    Threads, mutexes and locks, deadlocks, thread-safe initialization,
+    condition variables, and tasks with futures and promises.
+
+    [:octicons-arrow-right-24: Threads](threads/threads.md) ·
+    [Mutexes & locks](threads/shared_data.md) ·
+    [Condition variables](threads/condition_variables.md) ·
+    [Tasks](threads/tasks.md)
+
 -   :material-gesture-tap:{ .lg .middle } **Interactive widgets**
 
     ---
 
     Generate special member functions, quiz yourself on value categories,
-    trace perfect forwarding, and watch a red-black tree rebalance live.
+    provoke data races and deadlocks, and watch a red-black tree rebalance live.
 
     [:octicons-arrow-right-24: Try the SMF generator](value_semantics/special_member_functions.md#interactive-generator)
 

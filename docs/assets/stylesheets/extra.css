@@ -643,3 +643,274 @@
 .w-ladder-arrow {
   color: var(--md-default-fg-color--light);
 }
+
+/* ------------------------------------------------------------- figures */
+/* Hand-drawn inline SVG illustrations (concurrency pages). Colors come from
+   tokens so every figure follows the light/dark palette toggle. */
+
+:root {
+  --fig-t1: #3f51b5;
+  --fig-t1-bg: rgba(63, 81, 181, 0.12);
+  --fig-t2: #00897b;
+  --fig-t2-bg: rgba(0, 137, 123, 0.12);
+  --fig-t3: #8e24aa;
+  --fig-t3-bg: rgba(142, 36, 170, 0.12);
+  --fig-sh: #e09100;
+  --fig-sh-bg: rgba(237, 160, 0, 0.14);
+  --fig-bad: #d32f2f;
+  --fig-bad-bg: rgba(211, 47, 47, 0.12);
+  --fig-ok: #2e7d32;
+  --fig-ok-bg: rgba(46, 125, 50, 0.12);
+  --fig-line: rgba(60, 64, 90, 0.55);
+  --fig-surface: rgba(127, 127, 127, 0.06);
+}
+[data-md-color-scheme="slate"] {
+  --fig-t1: #8c9eff;
+  --fig-t1-bg: rgba(140, 158, 255, 0.16);
+  --fig-t2: #4db6ac;
+  --fig-t2-bg: rgba(77, 182, 172, 0.16);
+  --fig-t3: #ce93d8;
+  --fig-t3-bg: rgba(206, 147, 216, 0.16);
+  --fig-sh: #ffca28;
+  --fig-sh-bg: rgba(255, 202, 40, 0.14);
+  --fig-bad: #ef5350;
+  --fig-bad-bg: rgba(239, 83, 80, 0.16);
+  --fig-ok: #81c784;
+  --fig-ok-bg: rgba(129, 199, 132, 0.16);
+  --fig-line: rgba(200, 205, 230, 0.55);
+  --fig-surface: rgba(255, 255, 255, 0.04);
+}
+
+.md-typeset figure.cpp-figure {
+  display: block;
+  margin: 1.6em 0;
+  padding: 1rem 1rem 0.6rem;
+  border: 1px solid var(--cpp-border);
+  border-radius: var(--cpp-radius);
+  background: var(--md-default-bg-color);
+}
+.md-typeset figure.cpp-figure svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-width: 760px;
+  margin: 0 auto;
+  overflow: visible;
+}
+.md-typeset figure.cpp-figure figcaption {
+  max-width: none;
+  margin: 0.6rem auto 0;
+  font-size: 0.7rem;
+  color: var(--md-default-fg-color--light);
+  text-align: center;
+}
+
+.fig text {
+  font-family: var(--md-text-font-family, Inter), system-ui, sans-serif;
+  font-size: 13px;
+  fill: var(--md-default-fg-color);
+}
+.fig .mono { font-family: var(--md-code-font-family), monospace; font-size: 12px; }
+.fig .small { font-size: 11px; fill: var(--md-default-fg-color--light); }
+.fig .title { font-size: 14px; font-weight: 700; }
+.fig .bold { font-weight: 700; }
+.fig .center { text-anchor: middle; }
+
+.fig .box { fill: var(--fig-surface); stroke: var(--cpp-border); stroke-width: 1.5; }
+.fig .frame { fill: none; stroke: var(--cpp-border); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.fig .t1 { fill: var(--fig-t1-bg); stroke: var(--fig-t1); stroke-width: 1.8; }
+.fig .t2 { fill: var(--fig-t2-bg); stroke: var(--fig-t2); stroke-width: 1.8; }
+.fig .t3 { fill: var(--fig-t3-bg); stroke: var(--fig-t3); stroke-width: 1.8; }
+.fig .sh { fill: var(--fig-sh-bg); stroke: var(--fig-sh); stroke-width: 1.8; }
+.fig .bad { fill: var(--fig-bad-bg); stroke: var(--fig-bad); stroke-width: 1.8; }
+.fig .ok { fill: var(--fig-ok-bg); stroke: var(--fig-ok); stroke-width: 1.8; }
+.fig .bar-t1 { fill: var(--fig-t1); }
+.fig .bar-t2 { fill: var(--fig-t2); }
+.fig .bar-t3 { fill: var(--fig-t3); }
+.fig .bar-sh { fill: var(--fig-sh); }
+.fig .bar-bad { fill: var(--fig-bad); }
+.fig .bar-ok { fill: var(--fig-ok); }
+.fig .bar-wait { fill: url(#fig-hatch); stroke: var(--fig-line); stroke-width: 1; }
+.fig .txt-t1 { fill: var(--fig-t1); font-weight: 700; }
+.fig .txt-t2 { fill: var(--fig-t2); font-weight: 700; }
+.fig .txt-t3 { fill: var(--fig-t3); font-weight: 700; }
+.fig .txt-sh { fill: var(--fig-sh); font-weight: 700; }
+.fig .txt-bad { fill: var(--fig-bad); font-weight: 700; }
+.fig .txt-ok { fill: var(--fig-ok); font-weight: 700; }
+.fig .on-bar { fill: #fff; font-size: 11px; font-weight: 600; }
+
+.fig .line { stroke: var(--fig-line); stroke-width: 1.6; fill: none; }
+.fig .line-t1 { stroke: var(--fig-t1); stroke-width: 2; fill: none; }
+.fig .line-t2 { stroke: var(--fig-t2); stroke-width: 2; fill: none; }
+.fig .line-bad { stroke: var(--fig-bad); stroke-width: 2.2; fill: none; }
+.fig .line-ok { stroke: var(--fig-ok); stroke-width: 2; fill: none; }
+.fig .dashed { stroke-dasharray: 5 4; }
+.fig .axis { stroke: var(--fig-line); stroke-width: 1.2; }
+.fig .lane { stroke: var(--fig-line); stroke-width: 1; stroke-dasharray: 2 4; }
+.fig .hatch-line { stroke: var(--fig-line); stroke-width: 1.2; }
+.fig .ah { fill: var(--fig-line); }
+.fig .ah-t1 { fill: var(--fig-t1); }
+.fig .ah-t2 { fill: var(--fig-t2); }
+.fig .ah-bad { fill: var(--fig-bad); }
+.fig .ah-ok { fill: var(--fig-ok); }
+
+/* Gentle motion: data packets flowing along a path, pulsing "waiting" marks. */
+.fig .flow { stroke-dasharray: 6 6; animation: fig-flow 1.2s linear infinite; }
+.fig .pulse { animation: fig-pulse 1.6s ease-in-out infinite; }
+@keyframes fig-flow { to { stroke-dashoffset: -24; } }
+@keyframes fig-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) {
+  .fig .flow, .fig .pulse { animation: none; }
+}
+
+/* ------------------------------------------------------ concurrency widgets */
+
+.w-sim {
+  display: grid;
+  grid-template-columns: 1fr minmax(8rem, 0.8fr) 1fr;
+  gap: 0.6rem;
+  align-items: start;
+}
+@media (max-width: 44rem) {
+  .w-sim { grid-template-columns: 1fr; }
+}
+.w-thread {
+  border: 1.5px solid var(--cpp-border);
+  border-radius: 8px;
+  padding: 0.5rem;
+  min-width: 0;
+}
+.w-thread.is-t1 { border-color: var(--fig-t1); }
+.w-thread.is-t2 { border-color: var(--fig-t2); }
+.w-thread-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 700;
+  font-size: 0.74rem;
+  margin-bottom: 0.35rem;
+}
+.is-t1 .w-thread-head { color: var(--fig-t1); }
+.is-t2 .w-thread-head { color: var(--fig-t2); }
+.w-state {
+  font-size: 0.6rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 0.1rem 0.4rem;
+  border-radius: 999px;
+  background: var(--cpp-muted-bg);
+  color: var(--md-default-fg-color--light);
+}
+.w-state.is-run { background: var(--fig-ok-bg); color: var(--fig-ok); }
+.w-state.is-wait { background: var(--fig-sh-bg); color: var(--fig-sh); }
+.w-state.is-block { background: var(--fig-bad-bg); color: var(--fig-bad); }
+.w-state.is-done { background: var(--cpp-muted-bg); }
+.w-instr {
+  font-family: var(--md-code-font-family);
+  font-size: 0.66rem;
+  padding: 0.18rem 0.4rem;
+  border-radius: 5px;
+  border-left: 3px solid transparent;
+  color: var(--md-default-fg-color--light);
+}
+.w-instr.is-done { opacity: 0.55; text-decoration: line-through; }
+.w-instr.is-pc {
+  color: var(--md-default-fg-color);
+  background: var(--md-accent-fg-color--transparent);
+  border-left-color: var(--md-accent-fg-color);
+  font-weight: 700;
+}
+.w-reg {
+  margin-top: 0.4rem;
+  font-family: var(--md-code-font-family);
+  font-size: 0.66rem;
+  color: var(--md-default-fg-color--light);
+}
+.w-thread .w-btn { margin-top: 0.45rem; width: 100%; }
+.w-mem {
+  border: 1.5px dashed var(--fig-sh);
+  background: var(--fig-sh-bg);
+  border-radius: 8px;
+  padding: 0.5rem;
+  text-align: center;
+}
+.w-mem-label {
+  font-size: 0.6rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--md-default-fg-color--light);
+}
+.w-mem-value {
+  font-family: var(--md-code-font-family);
+  font-size: 1.5rem;
+  font-weight: 800;
+  transition: transform 0.2s ease;
+}
+.w-mem-value.is-bump { transform: scale(1.25); }
+.w-mutex {
+  margin-top: 0.4rem;
+  font-size: 0.66rem;
+  font-family: var(--md-code-font-family);
+}
+.w-hist {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 0.25rem 0.5rem;
+  align-items: center;
+  font-size: 0.68rem;
+}
+.w-hist-bar {
+  height: 0.8rem;
+  border-radius: 4px;
+  background: var(--md-primary-fg-color);
+  transition: width 0.4s ease;
+}
+.w-hist-bar.is-wrong { background: var(--fig-bad); }
+.w-log {
+  font-family: var(--md-code-font-family);
+  font-size: 0.64rem;
+  max-height: 8.5rem;
+  overflow: auto;
+  padding: 0.4rem 0.6rem;
+  border-radius: 8px;
+  background: var(--md-code-bg-color);
+  color: var(--md-code-fg-color);
+}
+.w-log div + div { margin-top: 0.15rem; }
+.w-log .is-t1 { color: var(--fig-t1); }
+.w-log .is-t2 { color: var(--fig-t2); }
+.w-log .is-bad { color: var(--fig-bad); font-weight: 700; }
+.md-typeset .w-wfg { display: block; width: 100%; max-width: 360px; margin: 0 auto; }
+.w-wfg text { font-family: var(--md-code-font-family); font-size: 13px; font-weight: 700; fill: var(--md-default-fg-color); }
+.w-slots { display: flex; gap: 0.35rem; justify-content: center; flex-wrap: wrap; }
+.w-slot {
+  width: 2.6rem;
+  height: 2.6rem;
+  border-radius: 8px;
+  border: 1.5px dashed var(--cpp-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--md-code-font-family);
+  font-weight: 700;
+  font-size: 0.8rem;
+  transition: all 0.2s ease;
+}
+.w-slot.is-full {
+  border-style: solid;
+  border-color: var(--fig-sh);
+  background: var(--fig-sh-bg);
+}
+.w-slider { display: flex; align-items: center; gap: 0.4rem; font-size: 0.68rem; }
+.w-slider input { flex: 1; accent-color: var(--md-accent-fg-color); }
+.fig .halo {
+  paint-order: stroke;
+  stroke: var(--md-default-bg-color);
+  stroke-width: 5px;
+  stroke-linejoin: round;
+}
+[data-md-color-scheme="slate"] .fig .on-bar { fill: #15172a; }
+.w-log:empty,
+.w-hist:empty { display: none; }

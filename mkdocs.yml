@@ -68,6 +68,13 @@ nav:
       - std::map vs std::unordered_map: containers/map_vs_unordered_map.md
   - Interfaces:
       - Standard Library Interfaces: interfaces/interfaces.md
+  - Concurrency:
+      - threads/index.md
+      - Threads: threads/threads.md
+      - Mutexes & Locks: threads/shared_data.md
+      - Thread-Safe Initialization: threads/thread_safe_init.md
+      - Condition Variables: threads/condition_variables.md
+      - Tasks & Futures: threads/tasks.md
 
 markdown_extensions:
   - abbr
@@ -92,7 +99,8 @@ markdown_extensions:
   - pymdownx.inlinehilite
   - pymdownx.keys
   - pymdownx.mark
-  - pymdownx.snippets
+  - pymdownx.snippets:
+      check_paths: true
   - pymdownx.tabbed:
       alternate_style: true
   - pymdownx.tasklist:

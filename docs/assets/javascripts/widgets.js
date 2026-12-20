@@ -837,6 +837,559 @@
     update();
   }
 
+  // ------------------------------------------------------- data race simulator
+
+  function threadColumn(name, cls) {
+    var state = h("span", { class: "w-state" });
+    var list = h("div");
+    var reg = h("div", { class: "w-reg" });
+    var btn = h("button", { type: "button", class: "w-btn", text: "Step " + name });
+    var col = h("div", { class: "w-thread " + cls }, [
+      h("div", { class: "w-thread-head" }, [h("span", { text: name }), state]),
+      list,
+      reg,
+      btn,
+    ]);
+    return { col: col, state: state, list: list, reg: reg, btn: btn };
+  }
+
+  function setState(badge, kind, text) {
+    badge.className = "w-state is-" + kind;
+    badge.textContent = text;
+  }
+
+  function raceSimulator(el) {
+    var body = frame(
+      el,
+      "Data race simulator",
+      "Two threads each execute counter++ once. Step them in any order you like — can you make an increment disappear?"
+    );
+
+    var MODES = [
+      { label: "int counter", prog: [["load", "reg = counter;"], ["add", "reg = reg + 1;"], ["store", "counter = reg;"]] },
+      { label: "std::mutex", prog: [["lock", "m.lock();"], ["load", "reg = counter;"], ["add", "reg = reg + 1;"], ["store", "counter = reg;"], ["unlock", "m.unlock();"]] },
+      { label: "std::atomic<int>", prog: [["fetch_add", "counter.fetch_add(1);"]] },
+    ];
+    var mode = 0, s, timers = [];
+
+    function fresh() {
+      return { counter: 0, owner: null, th: [{ pc: 0, reg: null, blocked: false }, { pc: 0, reg: null, blocked: false }] };
+    }
+
+    // Executes one instruction of thread i. Returns the executed source line,
+    // "blocked" if the thread cannot make progress, or null when finished.
+    function exec(state, i) {
+      var prog = MODES[mode].prog, t = state.th[i];
+      if (t.pc >= prog.length) return null;
+      var op = prog[t.pc][0];
+      if (op === "lock") {
+        if (state.owner !== null && state.owner !== i) { t.blocked = true; return "blocked"; }
+        state.owner = i;
+      } else if (op === "unlock") {
+        state.owner = null;
+        state.th[1 - i].blocked = false;
+      } else if (op === "load") t.reg = state.counter;
+      else if (op === "add") t.reg = t.reg + 1;
+      else if (op === "store") state.counter = t.reg;
+      else if (op === "fetch_add") state.counter += 1;
+      t.blocked = false;
+      t.pc++;
+      return prog[t.pc - 1][1];
+    }
+
+    var cols = [threadColumn("Thread 1", "is-t1"), threadColumn("Thread 2", "is-t2")];
+    var memValue = h("div", { class: "w-mem-value", text: "0" });
+    var mutexLine = h("div", { class: "w-mutex" });
+    var mem = h("div", { class: "w-mem" }, [
+      h("div", { class: "w-mem-label", text: "shared memory" }),
+      h("div", { class: "w-mono", text: "counter" }),
+      memValue,
+      mutexLine,
+    ]);
+    var log = h("div", { class: "w-log" });
+    var verdict = h("div", { class: "w-callout" });
+    var hist = h("div", { class: "w-hist" });
+
+    function addLog(i, text) {
+      var line = h("div", { class: i === null ? "is-bad" : i === 0 ? "is-t1" : "is-t2", text: text });
+      log.insertBefore(line, log.firstChild);
+    }
+
+    function render() {
+      var prog = MODES[mode].prog;
+      cols.forEach(function (c, i) {
+        var t = s.th[i];
+        c.list.innerHTML = "";
+        prog.forEach(function (p, n) {
+          c.list.appendChild(h("div", { class: "w-instr" + (n < t.pc ? " is-done" : n === t.pc ? " is-pc" : ""), text: p[1] }));
+        });
+        c.reg.textContent = mode === 2 ? "(no local copy — one indivisible step)" : "register reg = " + (t.reg === null ? "?" : t.reg);
+        if (t.pc >= prog.length) setState(c.state, "done", "finished");
+        else if (t.blocked) setState(c.state, "block", "blocked on m");
+        else setState(c.state, "run", "runnable");
+        c.btn.disabled = t.pc >= prog.length;
+      });
+      if (memValue.textContent !== String(s.counter)) {
+        memValue.classList.add("is-bump");
+        setTimeout(function () { memValue.classList.remove("is-bump"); }, 200);
+      }
+      memValue.textContent = String(s.counter);
+      mutexLine.textContent = mode === 1 ? "m: " + (s.owner === null ? "unlocked" : "owned by Thread " + (s.owner + 1)) : "";
+      var done = s.th.every(function (t) { return t.pc >= prog.length; });
+      if (!done) {
+        verdict.className = "w-callout";
+        verdict.textContent = "Expected final value: 2. Interleave the steps to explore.";
+      } else if (s.counter === 2) {
+        verdict.className = "w-callout is-ok";
+        verdict.textContent = "counter == 2 ✔ Both increments survived" + (mode === 0 ? " — this time. Try loading in both threads before either stores." : ".");
+      } else {
+        verdict.className = "w-callout is-bad";
+        verdict.textContent = "counter == " + s.counter + " ✘ Lost update! Both threads read the same old value, so one store overwrote the other. In C++ this is a data race: undefined behavior.";
+      }
+    }
+
+    function step(i) {
+      var r = exec(s, i);
+      if (r === "blocked") addLog(i, "T" + (i + 1) + ": m.lock() blocks — Thread " + (2 - i) + " owns the mutex");
+      else if (r) addLog(i, "T" + (i + 1) + ": " + r + (MODES[mode].prog[s.th[i].pc - 1][0] === "load" ? "   // reg = " + s.th[i].reg : ""));
+      render();
+    }
+
+    function reset() {
+      timers.forEach(clearTimeout);
+      timers = [];
+      s = fresh();
+      log.innerHTML = "";
+      render();
+    }
+
+    function playSchedule() {
+      reset();
+      var order = [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1];
+      order.forEach(function (i, n) {
+        timers.push(setTimeout(function () {
+          var t = s.th[i];
+          if (t.pc < MODES[mode].prog.length) step(i);
+        }, 420 * (n + 1)));
+      });
+    }
+
+    function runMany() {
+      var N = 1000, counts = {};
+      for (var k = 0; k < N; k++) {
+        var st = fresh(), guard = 0;
+        while (guard++ < 100) {
+          var live = [0, 1].filter(function (i) { return st.th[i].pc < MODES[mode].prog.length; });
+          if (!live.length) break;
+          var pick = live[Math.floor(Math.random() * live.length)];
+          if (exec(st, pick) === "blocked" && live.length > 1) exec(st, 1 - pick);
+        }
+        counts[st.counter] = (counts[st.counter] || 0) + 1;
+      }
+      hist.innerHTML = "";
+      hist.appendChild(h("div", { class: "w-label", text: "Final value" }));
+      hist.appendChild(h("div", { class: "w-label", text: N + " random interleavings" }));
+      hist.appendChild(h("div"));
+      [1, 2].forEach(function (v) {
+        var c = counts[v] || 0;
+        hist.appendChild(h("code", { text: "counter == " + v }));
+        var bar = h("div", { class: "w-hist-bar" + (v !== 2 ? " is-wrong" : ""), style: "width:0%" });
+        hist.appendChild(h("div", {}, [bar]));
+        hist.appendChild(h("span", { text: (100 * c / N).toFixed(1) + "%" }));
+        requestAnimationFrame(function () { bar.style.width = Math.max(1, 100 * c / N) + "%"; });
+      });
+    }
+
+    cols.forEach(function (c, i) { c.btn.addEventListener("click", function () { step(i); }); });
+
+    body.appendChild(chips(MODES.map(function (m) { return { label: m.label }; }), 0, function (i) {
+      mode = i;
+      hist.innerHTML = "";
+      reset();
+    }));
+    body.appendChild(h("div", { class: "w-sim" }, [cols[0].col, mem, cols[1].col]));
+    body.appendChild(h("div", { class: "w-row" }, [
+      h("button", { type: "button", class: "w-btn w-btn-primary", text: "▶ Play unlucky schedule", onclick: playSchedule }),
+      h("button", { type: "button", class: "w-btn", text: "Run 1000 random schedules", onclick: runMany }),
+      h("button", { type: "button", class: "w-btn", text: "Reset", onclick: reset }),
+    ]));
+    body.appendChild(verdict);
+    body.appendChild(hist);
+    body.appendChild(log);
+    reset();
+  }
+
+  // ------------------------------------------------------- deadlock simulator
+
+  var wfgCounter = 0;
+
+  function deadlockSimulator(el) {
+    var body = frame(
+      el,
+      "Deadlock simulator",
+      "Each thread needs both mutexes. Step the threads and watch the wait-for graph — a cycle means deadlock."
+    );
+
+    var MODES = [
+      {
+        label: "Opposite lock order",
+        progs: [
+          [["lock", "A", "a.lock();"], ["lock", "B", "b.lock();"], ["work", "", "transfer();"], ["unlock", "", "b.unlock(); a.unlock();"]],
+          [["lock", "B", "b.lock();"], ["lock", "A", "a.lock();"], ["work", "", "transfer();"], ["unlock", "", "a.unlock(); b.unlock();"]],
+        ],
+      },
+      {
+        label: "Same lock order",
+        progs: [
+          [["lock", "A", "a.lock();"], ["lock", "B", "b.lock();"], ["work", "", "transfer();"], ["unlock", "", "b.unlock(); a.unlock();"]],
+          [["lock", "A", "a.lock();"], ["lock", "B", "b.lock();"], ["work", "", "transfer();"], ["unlock", "", "b.unlock(); a.unlock();"]],
+        ],
+      },
+      {
+        label: "std::scoped_lock(a, b)",
+        progs: [
+          [["both", "", "std::scoped_lock lk(a, b);"], ["work", "", "transfer();"], ["unlock", "", "} // both released"]],
+          [["both", "", "std::scoped_lock lk(b, a);"], ["work", "", "transfer();"], ["unlock", "", "} // both released"]],
+        ],
+      },
+    ];
+    var mode = 0, s, timers = [];
+
+    function fresh() {
+      return { owner: { A: null, B: null }, th: [{ pc: 0, wait: null }, { pc: 0, wait: null }] };
+    }
+
+    function isDeadlocked() {
+      var a = s.th[0].wait, b = s.th[1].wait;
+      return a && b && a !== "AB" && b !== "AB" && s.owner[a] === 1 && s.owner[b] === 0;
+    }
+
+    function exec(i) {
+      var prog = MODES[mode].progs[i], t = s.th[i];
+      if (t.pc >= prog.length) return null;
+      var ins = prog[t.pc];
+      if (ins[0] === "lock") {
+        var m = ins[1];
+        if (s.owner[m] !== null && s.owner[m] !== i) { t.wait = m; return "waits for " + m + " (held by T" + (s.owner[m] + 1) + ")"; }
+        s.owner[m] = i;
+      } else if (ins[0] === "both") {
+        if ((s.owner.A !== null && s.owner.A !== i) || (s.owner.B !== null && s.owner.B !== i)) {
+          t.wait = "AB";
+          return "std::lock can't get both — holds neither, retries later";
+        }
+        s.owner.A = i;
+        s.owner.B = i;
+      } else if (ins[0] === "unlock") {
+        ["A", "B"].forEach(function (k) { if (s.owner[k] === i) s.owner[k] = null; });
+      }
+      t.wait = null;
+      t.pc++;
+      return ins[2];
+    }
+
+    var cols = [threadColumn("Thread 1", "is-t1"), threadColumn("Thread 2", "is-t2")];
+    var id = "wfg" + ++wfgCounter;
+    var svg = svgEl("svg", { viewBox: "0 0 340 230", class: "w-wfg", role: "img", "aria-label": "Wait-for graph" });
+    var defs = svgEl("defs");
+    [["n", "var(--fig-line)"], ["r", "var(--fig-bad)"]].forEach(function (m) {
+      var mk = svgEl("marker", { id: id + m[0], viewBox: "0 0 10 10", refX: "9", refY: "5", markerWidth: "7", markerHeight: "7", orient: "auto-start-reverse" });
+      var p = svgEl("path", { d: "M0,0 L10,5 L0,10 z" });
+      p.style.fill = m[1];
+      mk.appendChild(p);
+      defs.appendChild(mk);
+    });
+    svg.appendChild(defs);
+    var edgeLayer = svgEl("g");
+    svg.appendChild(edgeLayer);
+    var POS = { T1: [70, 46], T2: [270, 46], A: [70, 184], B: [270, 184] };
+    Object.keys(POS).forEach(function (k) {
+      var p = POS[k], g = svgEl("g");
+      var shape = k[0] === "T"
+        ? svgEl("circle", { cx: p[0], cy: p[1], r: 26 })
+        : svgEl("rect", { x: p[0] - 26, y: p[1] - 22, width: 52, height: 44, rx: 8 });
+      shape.style.fill = k === "T1" ? "var(--fig-t1-bg)" : k === "T2" ? "var(--fig-t2-bg)" : "var(--fig-sh-bg)";
+      shape.style.stroke = k === "T1" ? "var(--fig-t1)" : k === "T2" ? "var(--fig-t2)" : "var(--fig-sh)";
+      shape.style.strokeWidth = "2";
+      g.appendChild(shape);
+      var t = svgEl("text", { x: p[0], y: p[1] + 5, "text-anchor": "middle" });
+      t.textContent = k[0] === "T" ? k : "🔒" + k;
+      g.appendChild(t);
+      svg.appendChild(g);
+    });
+
+    function edge(from, to, kind, red) {
+      var a = POS[from], b = POS[to];
+      var dx = b[0] - a[0], dy = b[1] - a[1], len = Math.sqrt(dx * dx + dy * dy);
+      var r = 30, ux = dx / len, uy = dy / len;
+      var line = svgEl("line", { x1: a[0] + ux * r, y1: a[1] + uy * r, x2: b[0] - ux * r, y2: b[1] - uy * r, "marker-end": "url(#" + id + (red ? "r" : "n") + ")" });
+      line.style.stroke = red ? "var(--fig-bad)" : kind === "holds" ? "var(--fig-line)" : "var(--fig-sh)";
+      line.style.strokeWidth = red ? "3" : "2";
+      if (kind === "waits") line.style.strokeDasharray = "6 4";
+      edgeLayer.appendChild(line);
+      var lbl = svgEl("text", { x: (a[0] + b[0]) / 2 + (dx === 0 ? 8 : 0), y: (a[1] + b[1]) / 2 - (dy === 0 ? 6 : 0), "text-anchor": dx === 0 ? "start" : "middle" });
+      lbl.textContent = kind === "holds" ? "held by" : "waits for";
+      lbl.style.fontSize = "10px";
+      lbl.style.fontWeight = "400";
+      lbl.style.fill = red ? "var(--fig-bad)" : "var(--md-default-fg-color--light)";
+      edgeLayer.appendChild(lbl);
+    }
+
+    var log = h("div", { class: "w-log" });
+    var verdict = h("div", { class: "w-callout" });
+    var codeBox = h("pre", { class: "w-code" });
+
+    function render() {
+      var dead = isDeadlocked();
+      cols.forEach(function (c, i) {
+        var prog = MODES[mode].progs[i], t = s.th[i];
+        c.list.innerHTML = "";
+        prog.forEach(function (p, n) {
+          c.list.appendChild(h("div", { class: "w-instr" + (n < t.pc ? " is-done" : n === t.pc ? " is-pc" : ""), text: p[2] }));
+        });
+        var held = ["A", "B"].filter(function (k) { return s.owner[k] === i; });
+        c.reg.textContent = "holds: " + (held.length ? held.join(", ") : "nothing");
+        if (t.pc >= prog.length) setState(c.state, "done", "finished");
+        else if (dead) setState(c.state, "block", "deadlocked");
+        else if (t.wait) setState(c.state, "wait", t.wait === "AB" ? "retrying" : "waiting");
+        else setState(c.state, "run", "runnable");
+        c.btn.disabled = t.pc >= prog.length || dead;
+      });
+
+      edgeLayer.innerHTML = "";
+      ["A", "B"].forEach(function (k) {
+        if (s.owner[k] !== null) edge(k, "T" + (s.owner[k] + 1), "holds", dead);
+      });
+      s.th.forEach(function (t, i) {
+        if (t.wait && t.wait !== "AB") edge("T" + (i + 1), t.wait, "waits", dead);
+      });
+
+      var finished = s.th.every(function (t, i) { return t.pc >= MODES[mode].progs[i].length; });
+      if (dead) {
+        verdict.className = "w-callout is-bad";
+        verdict.textContent = "💀 Deadlock! T1 holds A and waits for B; T2 holds B and waits for A. The wait-for graph has a cycle, so neither thread can ever proceed.";
+      } else if (finished) {
+        verdict.className = "w-callout is-ok";
+        verdict.textContent = "✔ Both threads finished. " + (mode === 0 ? "You avoided the bad interleaving this time — try “Play unlucky schedule”." : "No interleaving can deadlock in this mode.");
+      } else {
+        verdict.className = "w-callout";
+        verdict.textContent = mode === 0 ? "Hint: let each thread take its first lock before either takes its second." : "Try any interleaving you like.";
+      }
+      codeBox.textContent = MODES[mode].progs.map(function (p, i) {
+        return "void thread" + (i + 1) + "() {\n" + p.map(function (x) { return "    " + x[2]; }).join("\n") + "\n}";
+      }).join("\n\n");
+    }
+
+    function step(i) {
+      var r = exec(i);
+      if (r) {
+        var line = h("div", { class: i === 0 ? "is-t1" : "is-t2", text: "T" + (i + 1) + ": " + r });
+        log.insertBefore(line, log.firstChild);
+      }
+      if (isDeadlocked()) log.insertBefore(h("div", { class: "is-bad", text: "cycle detected: T1 → B → T2 → A → T1" }), log.firstChild);
+      render();
+    }
+
+    function reset() {
+      timers.forEach(clearTimeout);
+      timers = [];
+      s = fresh();
+      log.innerHTML = "";
+      render();
+    }
+
+    function playSchedule() {
+      reset();
+      [0, 1, 0, 1, 0, 1, 0, 1, 0, 1].forEach(function (i, n) {
+        timers.push(setTimeout(function () {
+          if (isDeadlocked()) return;
+          if (s.th[i].pc < MODES[mode].progs[i].length) step(i);
+        }, 500 * (n + 1)));
+      });
+    }
+
+    cols.forEach(function (c, i) { c.btn.addEventListener("click", function () { step(i); }); });
+
+    body.appendChild(chips(MODES.map(function (m) { return { label: m.label }; }), 0, function (i) { mode = i; reset(); }));
+    body.appendChild(h("div", { class: "w-two" }, [cols[0].col, cols[1].col]));
+    body.appendChild(h("div", { class: "w-label", text: "Wait-for graph" }));
+    body.appendChild(h("div", {}, [svg]));
+    body.appendChild(h("div", { class: "w-row" }, [
+      h("button", { type: "button", class: "w-btn w-btn-primary", text: "▶ Play unlucky schedule", onclick: playSchedule }),
+      h("button", { type: "button", class: "w-btn", text: "Reset", onclick: reset }),
+    ]));
+    body.appendChild(verdict);
+    body.appendChild(log);
+    body.appendChild(codeBox);
+    reset();
+  }
+
+  // ------------------------------------------- condition variable pipeline
+
+  function cvPipeline(el) {
+    var body = frame(
+      el,
+      "Producer / consumer with condition variables",
+      "A bounded queue of 4 slots. Adjust the speeds and watch each thread wait() and get notify()'d. Then try the classic bug."
+    );
+
+    var CAP = 4;
+    var s, timer = null, playing = false;
+    var rates = { p: 1.2, c: 2.0 };
+    var useIf = false;
+
+    function fresh() {
+      return { q: [], next: 1, p: { acc: 0, wait: false }, c: { acc: 0, wait: false }, produced: 0, consumed: 0, waits: 0, crashed: false };
+    }
+
+    var pCol = threadColumn("Producer", "is-t1");
+    var cCol = threadColumn("Consumer", "is-t2");
+    pCol.btn.remove();
+    cCol.btn.remove();
+    var slots = h("div", { class: "w-slots" });
+    var stats = h("div", { class: "w-small w-muted", style: "text-align:center;margin-top:0.4rem" });
+    var mid = h("div", { class: "w-mem" }, [h("div", { class: "w-mem-label", text: "std::queue<int> (capacity 4)" }), slots, stats]);
+    var log = h("div", { class: "w-log" });
+    var verdict = h("div", { class: "w-callout" });
+    var playBtn = h("button", { type: "button", class: "w-btn w-btn-primary", text: "▶ Play" });
+
+    function addLog(cls, text) {
+      log.insertBefore(h("div", { class: cls, text: text }), log.firstChild);
+      while (log.childNodes.length > 40) log.removeChild(log.lastChild);
+    }
+
+    function slider(label, key) {
+      var out = h("span", { class: "w-mono", text: rates[key].toFixed(1) + "/s" });
+      var input = h("input", { type: "range", min: "0.3", max: "5", step: "0.1", value: String(rates[key]), "aria-label": label });
+      input.addEventListener("input", function () { rates[key] = parseFloat(input.value); out.textContent = rates[key].toFixed(1) + "/s"; });
+      return h("label", { class: "w-slider" }, [h("span", { text: label }), input, out]);
+    }
+
+    function codeLines(lines, target) {
+      target.innerHTML = "";
+      lines.forEach(function (l) { target.appendChild(h("div", { class: "w-instr", text: l })); });
+    }
+
+    function render() {
+      codeLines(["std::unique_lock lk(m);", "not_full.wait(lk, [&]{ return q.size() < 4; });", "q.push(item);", "lk.unlock(); not_empty.notify_one();"], pCol.list);
+      codeLines([
+        "std::unique_lock lk(m);",
+        useIf ? "if (q.empty()) not_empty.wait(lk);   // BUG" : "not_empty.wait(lk, [&]{ return !q.empty(); });",
+        "item = q.front(); q.pop();",
+        "lk.unlock(); not_full.notify_one();",
+      ], cCol.list);
+      pCol.list.childNodes[s.p.wait ? 1 : 2].classList.add("is-pc");
+      cCol.list.childNodes[s.c.wait ? 1 : 2].classList.add("is-pc");
+      if (s.p.wait) setState(pCol.state, "wait", "waiting: not_full");
+      else setState(pCol.state, "run", "producing");
+      if (s.crashed) setState(cCol.state, "block", "crashed");
+      else if (s.c.wait) setState(cCol.state, "wait", "waiting: not_empty");
+      else setState(cCol.state, "run", "consuming");
+      pCol.reg.textContent = "next item: " + s.next;
+      cCol.reg.textContent = "consumed: " + s.consumed;
+      slots.innerHTML = "";
+      for (var i = 0; i < CAP; i++) {
+        slots.appendChild(h("div", { class: "w-slot" + (i < s.q.length ? " is-full" : ""), text: i < s.q.length ? String(s.q[i]) : "" }));
+      }
+      stats.textContent = "produced " + s.produced + " · consumed " + s.consumed + " · waits " + s.waits;
+      if (s.crashed) {
+        verdict.className = "w-callout is-bad";
+        verdict.textContent = "💥 The consumer woke up spuriously, never re-checked the condition, and called front()/pop() on an empty queue — undefined behavior. Always wait with a predicate (or a while loop).";
+      } else {
+        verdict.className = "w-callout";
+        verdict.textContent = rates.p > rates.c
+          ? "Producer is faster: the queue fills up and the producer blocks on not_full until the consumer makes room."
+          : "Consumer is faster: the queue drains and the consumer blocks on not_empty until the producer notifies it.";
+      }
+    }
+
+    function spurious() {
+      if (!s.c.wait || s.crashed) {
+        addLog("", "(a spurious wakeup can only hit a waiting thread — make the consumer wait first)");
+        return;
+      }
+      if (useIf) {
+        s.crashed = true;
+        addLog("is-bad", "consumer: SPURIOUS wakeup → skips the check → pop() on EMPTY queue 💥");
+        pause();
+      } else {
+        addLog("is-t2", "consumer: spurious wakeup → predicate !q.empty() is false → back to sleep");
+      }
+      render();
+    }
+
+    function tick() {
+      if (!el.isConnected) { pause(); return; }
+      var dt = 0.1;
+      // Producer
+      if (!s.p.wait) s.p.acc += rates.p * dt;
+      if (!s.p.wait && s.p.acc >= 1) {
+        if (s.q.length >= CAP) {
+          s.p.wait = true;
+          s.waits++;
+          addLog("is-t1", "producer: queue full → not_full.wait() releases the lock and sleeps");
+        } else {
+          s.p.acc -= 1;
+          s.q.push(s.next);
+          addLog("is-t1", "producer: push(" + s.next + ") → not_empty.notify_one()");
+          s.next++;
+          s.produced++;
+          if (s.c.wait) { s.c.wait = false; addLog("is-t2", "consumer: woken → re-locks m → predicate true"); }
+        }
+      }
+      // Consumer
+      if (!s.c.wait) s.c.acc += rates.c * dt;
+      if (!s.c.wait && s.c.acc >= 1) {
+        if (!s.q.length) {
+          s.c.wait = true;
+          s.waits++;
+          addLog("is-t2", "consumer: queue empty → not_empty.wait() releases the lock and sleeps");
+        } else {
+          s.c.acc -= 1;
+          var item = s.q.shift();
+          s.consumed++;
+          addLog("is-t2", "consumer: pop() → " + item + " → not_full.notify_one()");
+          if (s.p.wait) { s.p.wait = false; addLog("is-t1", "producer: woken → re-locks m → predicate true"); }
+        }
+      }
+      if (s.c.wait && Math.random() < 0.01) spurious();
+      render();
+    }
+
+    function play() {
+      if (s.crashed) reset();
+      playing = true;
+      playBtn.textContent = "⏸ Pause";
+      if (!timer) timer = setInterval(tick, 100);
+    }
+    function pause() {
+      playing = false;
+      playBtn.textContent = "▶ Play";
+      if (timer) { clearInterval(timer); timer = null; }
+    }
+    function reset() {
+      s = fresh();
+      log.innerHTML = "";
+      render();
+    }
+    playBtn.addEventListener("click", function () { if (playing) pause(); else play(); });
+
+    body.appendChild(h("div", { class: "w-two" }, [slider("Producer speed", "p"), slider("Consumer speed", "c")]));
+    body.appendChild(h("div", { class: "w-sim" }, [pCol.col, mid, cCol.col]));
+    var bugToggle = h("input", { type: "checkbox", onchange: function () { useIf = bugToggle.checked; reset(); render(); } });
+    body.appendChild(h("div", { class: "w-row" }, [
+      playBtn,
+      h("button", { type: "button", class: "w-btn", text: "Step", onclick: function () { pause(); tick(); } }),
+      h("button", { type: "button", class: "w-btn", text: "⚡ Spurious wakeup", onclick: spurious }),
+      h("button", { type: "button", class: "w-btn", text: "Reset", onclick: function () { pause(); reset(); } }),
+      h("label", { class: "w-toggle" }, [bugToggle, h("span", { text: "Use if instead of a predicate (bug)" })]),
+    ]));
+    body.appendChild(verdict);
+    body.appendChild(log);
+    reset();
+    var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!reduce) play();
+  }
+
   // ------------------------------------------------------------------ mount
 
   var WIDGETS = {
@@ -847,6 +1400,9 @@
     "move-or-copy": moveOrCopy,
     "map-vs-hash": mapVsHash,
     "spaceship-category": spaceshipCategory,
+    "race-simulator": raceSimulator,
+    "deadlock-simulator": deadlockSimulator,
+    "cv-pipeline": cvPipeline,
   };
 
   function mountAll() {
