@@ -914,3 +914,16 @@
 [data-md-color-scheme="slate"] .fig .on-bar { fill: #15172a; }
 .w-log:empty,
 .w-hist:empty { display: none; }
+.w-litmus-code {
+  display: grid;
+  gap: 0.5rem;
+}
+@media (max-width: 44rem) {
+  .w-litmus-code { grid-template-columns: 1fr 1fr !important; }
+}
+.w-litmus-code .w-code { font-size: 0.64rem; padding: 0.4rem 0.5rem; }
+.w-trace-row.is-current .w-trace-k,
+.w-trace-row.is-current .w-trace-v {
+  background: var(--md-accent-fg-color--transparent);
+  font-weight: 700;
+}

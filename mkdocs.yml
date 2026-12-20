@@ -75,6 +75,12 @@ nav:
       - Thread-Safe Initialization: threads/thread_safe_init.md
       - Condition Variables: threads/condition_variables.md
       - Tasks & Futures: threads/tasks.md
+  - Memory Model:
+      - memory_model/index.md
+      - The Contract: memory_model/contract.md
+      - Atomics: memory_model/atomics.md
+      - Memory Orders: memory_model/memory_orders.md
+      - Fences & Barriers: memory_model/fences.md
 
 markdown_extensions:
   - abbr

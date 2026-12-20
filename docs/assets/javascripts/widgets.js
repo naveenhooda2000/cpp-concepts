@@ -1390,6 +1390,394 @@
     if (!reduce) play();
   }
 
+  // ------------------------------------------------- store buffer machine (TSO)
+
+  function storeBufferSim(el) {
+    var body = frame(
+      el,
+      "Store buffer machine",
+      "Each core parks its writes in a private store buffer before they reach memory. Execute instructions and flush buffers in any order — can both loads read 0?"
+    );
+
+    var MODES = [
+      { label: "relaxed / acquire-release", fence: false },
+      { label: "seq_cst (fence after the store)", fence: true },
+    ];
+    var mode = 0, s, timers = [];
+    var PROGS = [
+      [["store", "x"], ["load", "y", "r1"]],
+      [["store", "y"], ["load", "x", "r2"]],
+    ];
+
+    function prog(i) {
+      var p = PROGS[i];
+      return MODES[mode].fence ? [p[0], ["fence"], p[1]] : p;
+    }
+    function fresh() {
+      return { mem: { x: 0, y: 0 }, buf: [[], []], pc: [0, 0], reg: { r1: null, r2: null }, fwd: {} };
+    }
+    function text(ins) {
+      if (ins[0] === "store") return ins[1] + ".store(1);";
+      if (ins[0] === "fence") return "atomic_thread_fence(seq_cst);  // drain buffer";
+      return ins[2] + " = " + ins[1] + ".load();";
+    }
+    function canExec(st, i) {
+      var p = prog(i);
+      if (st.pc[i] >= p.length) return false;
+      return p[st.pc[i]][0] !== "fence" || st.buf[i].length === 0;
+    }
+    function exec(st, i) {
+      var ins = prog(i)[st.pc[i]];
+      var msg;
+      if (ins[0] === "store") {
+        st.buf[i].push({ v: ins[1], val: 1 });
+        msg = "Core " + (i + 1) + ": " + ins[1] + " = 1 goes into its store buffer (memory still has 0)";
+      } else if (ins[0] === "fence") {
+        msg = "Core " + (i + 1) + ": fence passes — its buffer is empty";
+      } else {
+        var mine = st.buf[i].filter(function (e) { return e.v === ins[1]; });
+        var val = mine.length ? mine[mine.length - 1].val : st.mem[ins[1]];
+        st.reg[ins[2]] = val;
+        msg = "Core " + (i + 1) + ": " + ins[2] + " = " + ins[1] + " reads " + val + (mine.length ? " (forwarded from own buffer)" : " from memory");
+      }
+      st.pc[i]++;
+      return msg;
+    }
+    function flush(st, i) {
+      var e = st.buf[i].shift();
+      st.mem[e.v] = e.val;
+      return "Core " + (i + 1) + ": buffer drains " + e.v + " = 1 to memory";
+    }
+    function done(st) {
+      return st.pc[0] >= prog(0).length && st.pc[1] >= prog(1).length;
+    }
+
+    var cols = [threadColumn("Core 1", "is-t1"), threadColumn("Core 2", "is-t2")];
+    var bufs = [h("div", { class: "w-slots" }), h("div", { class: "w-slots" })];
+    var flushBtns = [0, 1].map(function (i) {
+      return h("button", { type: "button", class: "w-btn", text: "Flush buffer", onclick: function () { act("flush", i); } });
+    });
+    cols.forEach(function (c, i) {
+      c.btn.textContent = "Execute next";
+      c.btn.addEventListener("click", function () { act("exec", i); });
+      c.col.insertBefore(h("div", { class: "w-label", text: "store buffer" }), c.reg);
+      c.col.insertBefore(bufs[i], c.reg);
+      c.col.appendChild(flushBtns[i]);
+    });
+    var memX = h("div", { class: "w-mem-value" }), memY = h("div", { class: "w-mem-value" });
+    var mem = h("div", { class: "w-mem" }, [
+      h("div", { class: "w-mem-label", text: "shared memory" }),
+      h("div", { class: "w-two" }, [
+        h("div", {}, [h("div", { class: "w-mono", text: "x" }), memX]),
+        h("div", {}, [h("div", { class: "w-mono", text: "y" }), memY]),
+      ]),
+    ]);
+    var verdict = h("div", { class: "w-callout" });
+    var hist = h("div", { class: "w-hist" });
+    var log = h("div", { class: "w-log" });
+
+    function render() {
+      cols.forEach(function (c, i) {
+        var p = prog(i);
+        c.list.innerHTML = "";
+        p.forEach(function (ins, n) {
+          c.list.appendChild(h("div", { class: "w-instr" + (n < s.pc[i] ? " is-done" : n === s.pc[i] ? " is-pc" : ""), text: text(ins) }));
+        });
+        var rn = i === 0 ? "r1" : "r2";
+        c.reg.textContent = rn + " = " + (s.reg[rn] === null ? "?" : s.reg[rn]);
+        bufs[i].innerHTML = "";
+        if (!s.buf[i].length) bufs[i].appendChild(h("span", { class: "w-small w-muted", text: "empty" }));
+        s.buf[i].forEach(function (e) {
+          bufs[i].appendChild(h("div", { class: "w-slot is-full", text: e.v + "=" + e.val }));
+        });
+        var blocked = s.pc[i] < p.length && !canExec(s, i);
+        if (s.pc[i] >= p.length) setState(c.state, "done", "finished");
+        else if (blocked) setState(c.state, "block", "fence: drain first");
+        else setState(c.state, "run", "ready");
+        c.btn.disabled = !canExec(s, i);
+        flushBtns[i].disabled = !s.buf[i].length;
+      });
+      memX.textContent = String(s.mem.x);
+      memY.textContent = String(s.mem.y);
+      if (s.reg.r1 !== null && s.reg.r2 !== null) {
+        if (s.reg.r1 === 0 && s.reg.r2 === 0) {
+          verdict.className = "w-callout is-bad";
+          verdict.textContent = "r1 == 0 && r2 == 0 — both cores missed the other's store! No interleaving of the source code produces this, yet x86 and ARM CPUs do: each load overtook its own core's buffered store.";
+        } else {
+          verdict.className = "w-callout is-ok";
+          verdict.textContent = "r1 == " + s.reg.r1 + ", r2 == " + s.reg.r2 + " — an outcome that some interleaving of the source code explains.";
+        }
+      } else {
+        verdict.className = "w-callout";
+        verdict.textContent = MODES[mode].fence
+          ? "The fence won't let a core load until its own store has reached memory."
+          : "Hint: execute both stores, then both loads, before flushing anything.";
+      }
+    }
+
+    function act(kind, i) {
+      var msg = kind === "exec" ? exec(s, i) : flush(s, i);
+      log.insertBefore(h("div", { class: i === 0 ? "is-t1" : "is-t2", text: msg }), log.firstChild);
+      render();
+    }
+    function reset() {
+      timers.forEach(clearTimeout);
+      timers = [];
+      s = fresh();
+      log.innerHTML = "";
+      render();
+    }
+    function play() {
+      reset();
+      var steps = MODES[mode].fence
+        ? [["exec", 0], ["exec", 1], ["flush", 0], ["exec", 0], ["exec", 0], ["flush", 1], ["exec", 1], ["exec", 1]]
+        : [["exec", 0], ["exec", 1], ["exec", 0], ["exec", 1], ["flush", 0], ["flush", 1]];
+      steps.forEach(function (st, n) {
+        timers.push(setTimeout(function () {
+          if (st[0] === "exec" ? canExec(s, st[1]) : s.buf[st[1]].length) act(st[0], st[1]);
+        }, 600 * (n + 1)));
+      });
+    }
+    function runMany() {
+      var N = 2000, counts = {};
+      for (var k = 0; k < N; k++) {
+        var st = fresh(), guard = 0;
+        while (guard++ < 50 && !(done(st) && !st.buf[0].length && !st.buf[1].length)) {
+          var acts = [];
+          [0, 1].forEach(function (i) {
+            if (canExec(st, i)) acts.push(["exec", i]);
+            if (st.buf[i].length) acts.push(["flush", i]);
+          });
+          var a = acts[Math.floor(Math.random() * acts.length)];
+          if (a[0] === "exec") exec(st, a[1]); else flush(st, a[1]);
+        }
+        var key = "(" + st.reg.r1 + ", " + st.reg.r2 + ")";
+        counts[key] = (counts[key] || 0) + 1;
+      }
+      hist.innerHTML = "";
+      hist.appendChild(h("div", { class: "w-label", text: "(r1, r2)" }));
+      hist.appendChild(h("div", { class: "w-label", text: N + " random executions" }));
+      hist.appendChild(h("div"));
+      ["(0, 0)", "(0, 1)", "(1, 0)", "(1, 1)"].forEach(function (k) {
+        var c = counts[k] || 0;
+        hist.appendChild(h("code", { text: k }));
+        var bar = h("div", { class: "w-hist-bar" + (k === "(0, 0)" ? " is-wrong" : ""), style: "width:0%" });
+        hist.appendChild(h("div", {}, [bar]));
+        hist.appendChild(h("span", { text: (100 * c / N).toFixed(1) + "%" }));
+        requestAnimationFrame(function () { bar.style.width = Math.max(c ? 1 : 0, 100 * c / N) + "%"; });
+      });
+    }
+
+    body.appendChild(chips(MODES.map(function (m) { return { label: m.label }; }), 0, function (i) { mode = i; hist.innerHTML = ""; reset(); }));
+    body.appendChild(h("div", { class: "w-sim" }, [cols[0].col, mem, cols[1].col]));
+    body.appendChild(h("div", { class: "w-row" }, [
+      h("button", { type: "button", class: "w-btn w-btn-primary", text: "▶ Play reordering schedule", onclick: play }),
+      h("button", { type: "button", class: "w-btn", text: "Run 2000 random executions", onclick: runMany }),
+      h("button", { type: "button", class: "w-btn", text: "Reset", onclick: reset }),
+    ]));
+    body.appendChild(verdict);
+    body.appendChild(hist);
+    body.appendChild(log);
+    reset();
+  }
+
+  // ------------------------------------------------------------- litmus lab
+
+  function litmusLab(el) {
+    var body = frame(
+      el,
+      "Litmus test lab",
+      "Classic two- and four-thread tests. Pick a test and a memory order to see whether the surprising outcome is allowed."
+    );
+
+    var ORDERS = [
+      { label: "relaxed", w: "relaxed", r: "relaxed" },
+      { label: "acquire / release", w: "release", r: "acquire" },
+      { label: "seq_cst", w: "seq_cst", r: "seq_cst" },
+    ];
+    var TESTS = [
+      {
+        label: "Message passing (MP)",
+        threads: [
+          ["data.store(42, relaxed);", "flag.store(1, W);"],
+          ["r1 = flag.load(R);", "r2 = data.load(relaxed);"],
+        ],
+        outcome: "r1 == 1 && r2 == 0",
+        meaning: "The reader saw the flag but not the data it was supposed to publish.",
+        allowed: [true, false, false],
+        why: [
+          "Nothing orders the two stores or the two loads. ARM and POWER really do this; x86 happens not to.",
+          "The acquire load reads the value written by the release store, so they synchronize: everything before the release is visible after the acquire.",
+          "seq_cst includes acquire/release, so the same guarantee holds.",
+        ],
+        hw: "Observed on ARM and POWER with relaxed; never on x86 (TSO keeps store→store and load→load order).",
+      },
+      {
+        label: "Store buffering (SB)",
+        threads: [
+          ["x.store(1, W);", "r1 = y.load(R);"],
+          ["y.store(1, W);", "r2 = x.load(R);"],
+        ],
+        outcome: "r1 == 0 && r2 == 0",
+        meaning: "Each thread missed the other's store, as if both loads ran first.",
+        allowed: [true, true, false],
+        why: [
+          "No ordering at all.",
+          "Acquire/release only orders a load after a store when the load reads that store's value. Here each load reads a different variable, so a later load may still overtake an earlier store (StoreLoad reordering).",
+          "All seq_cst operations form one total order that every thread agrees on. Whichever store is first in that order is seen by the other thread's load.",
+        ],
+        hw: "Observed on every mainstream CPU, x86 included — this is what store buffers do. Only seq_cst (or a seq_cst fence) forbids it.",
+      },
+      {
+        label: "Load buffering (LB)",
+        threads: [
+          ["r1 = x.load(R);", "y.store(1, W);"],
+          ["r2 = y.load(R);", "x.store(1, W);"],
+        ],
+        outcome: "r1 == 1 && r2 == 1",
+        meaning: "Each load saw a store that comes after the other load in program order.",
+        allowed: [true, false, false],
+        why: [
+          "The standard permits it for relaxed atomics (each store could move ahead of its load).",
+          "If r1 == 1 the acquire load synchronized with thread 2's release store, so r2 = y.load happened before y.store(1) — it can't have read 1.",
+          "Forbidden, as with acquire/release.",
+        ],
+        hw: "Allowed by the ARM and POWER architectures for relaxed accesses, but rarely if ever observed in practice; impossible on x86.",
+      },
+      {
+        label: "Independent reads of independent writes (IRIW)",
+        threads: [
+          ["x.store(1, W);"],
+          ["y.store(1, W);"],
+          ["r1 = x.load(R);", "r2 = y.load(R);"],
+          ["r3 = y.load(R);", "r4 = x.load(R);"],
+        ],
+        outcome: "r1 == 1 && r2 == 0 && r3 == 1 && r4 == 0",
+        meaning: "Readers 3 and 4 disagree about which write happened first.",
+        allowed: [true, true, false],
+        why: [
+          "No ordering between different variables.",
+          "Acquire/release gives no single global order of independent writes, so two readers may observe them in opposite orders.",
+          "seq_cst guarantees a single total order observed identically by all threads.",
+        ],
+        hw: "Observed on POWER. x86 and ARMv8 are multi-copy atomic and never show it, but portable C++ must not rely on that.",
+      },
+      {
+        label: "Coherence (CoRR)",
+        threads: [
+          ["x.store(1, W);", "x.store(2, W);"],
+          ["r1 = x.load(R);", "r2 = x.load(R);"],
+        ],
+        outcome: "r1 == 2 && r2 == 1",
+        meaning: "The reader saw x go backwards in time.",
+        allowed: [false, false, false],
+        why: [
+          "Even relaxed atomics respect a single modification order per variable, and reads by one thread can't go backwards in it.",
+          "Forbidden — coherence holds for every memory order.",
+          "Forbidden — coherence holds for every memory order.",
+        ],
+        hw: "Never observed on any coherent CPU.",
+      },
+    ];
+    var ti = 0, oi = 0;
+
+    var codeWrap = h("div", { class: "w-litmus-code" });
+    var verdict = h("div", { class: "w-callout w-big" });
+    var matrix = h("div", { class: "w-trace" });
+
+    function render() {
+      var t = TESTS[ti], o = ORDERS[oi];
+      codeWrap.innerHTML = "";
+      codeWrap.style.gridTemplateColumns = "repeat(" + t.threads.length + ", minmax(0, 1fr))";
+      t.threads.forEach(function (lines, i) {
+        var txt = lines.map(function (l) { return l.replace(/\bW\)/, o.w + ")").replace(/\bR\)/, o.r + ")"); }).join("\n");
+        codeWrap.appendChild(h("div", { class: "w-thread " + (i % 2 ? "is-t2" : "is-t1") }, [
+          h("div", { class: "w-thread-head" }, [h("span", { text: "Thread " + (i + 1) })]),
+          h("pre", { class: "w-code", text: txt }),
+        ]));
+      });
+      var ok = t.allowed[oi];
+      verdict.className = "w-callout w-big " + (ok ? "is-bad" : "is-ok");
+      verdict.innerHTML = "";
+      verdict.appendChild(h("div", { class: "w-verdict", text: ok ? "ALLOWED" : "FORBIDDEN" }));
+      verdict.appendChild(h("div", {}, ["Outcome ", code(t.outcome), " — " + t.meaning]));
+      verdict.appendChild(h("div", { text: t.why[oi] }));
+      matrix.innerHTML = "";
+      ORDERS.forEach(function (ord, i) {
+        matrix.appendChild(h("div", { class: "w-trace-row" + (i === oi ? " is-current" : "") }, [
+          h("div", { class: "w-trace-k", text: ord.label }),
+          h("div", { class: "w-trace-v", text: t.allowed[i] ? "✘ surprising outcome allowed" : "✔ forbidden" }),
+        ]));
+      });
+      matrix.appendChild(h("div", { class: "w-trace-row" }, [
+        h("div", { class: "w-trace-k", text: "On real hardware" }),
+        h("div", { class: "w-trace-v", text: t.hw }),
+      ]));
+    }
+
+    body.appendChild(h("div", { class: "w-label", text: "Test" }));
+    body.appendChild(chips(TESTS.map(function (t) { return { label: t.label }; }), 0, function (i) { ti = i; render(); }, { mono: false }));
+    body.appendChild(h("div", { class: "w-label", text: "Memory order (W = stores, R = loads)" }));
+    body.appendChild(chips(ORDERS.map(function (o) { return { label: o.label }; }), 0, function (i) { oi = i; render(); }));
+    body.appendChild(codeWrap);
+    body.appendChild(verdict);
+    body.appendChild(matrix);
+    render();
+  }
+
+  // ---------------------------------------------------------- fence explorer
+
+  function fenceExplorer(el) {
+    var body = frame(
+      el,
+      "What does each fence order?",
+      "Two operations before the fence, two after. Pick a fence to see which pairs may still be reordered across it."
+    );
+
+    // Pairs: [before, after]; each fence lists which pairs it keeps in order.
+    var PAIRS = [
+      ["LoadLoad", "r1 = a.load()", "r2 = c.load()"],
+      ["LoadStore", "r1 = a.load()", "d.store(1)"],
+      ["StoreLoad", "b.store(1)", "r2 = c.load()"],
+      ["StoreStore", "b.store(1)", "d.store(1)"],
+    ];
+    var FENCES = [
+      { label: "no fence", code: "// nothing", keeps: [] , note: "All four reorderings are possible — for the compiler and, depending on the CPU, for the hardware." },
+      { label: "acquire", code: "std::atomic_thread_fence(std::memory_order_acquire);", keeps: ["LoadLoad", "LoadStore"], note: "Loads before the fence stay before everything after it. Pair it with an earlier load that reads a released value." },
+      { label: "release", code: "std::atomic_thread_fence(std::memory_order_release);", keeps: ["LoadStore", "StoreStore"], note: "Everything before the fence stays before stores after it. Pair it with a later store that an acquiring thread reads." },
+      { label: "acq_rel", code: "std::atomic_thread_fence(std::memory_order_acq_rel);", keeps: ["LoadLoad", "LoadStore", "StoreStore"], note: "Acquire + release. StoreLoad is still allowed: a store before the fence may become visible after a later load." },
+      { label: "seq_cst", code: "std::atomic_thread_fence(std::memory_order_seq_cst);", keeps: ["LoadLoad", "LoadStore", "StoreLoad", "StoreStore"], note: "The only fence that blocks StoreLoad reordering — the expensive one (mfence / lock or on x86, dmb ish on ARM)." },
+    ];
+    var fi = 1;
+
+    var codeBox = h("pre", { class: "w-code" });
+    var grid = h("div", { class: "w-smf-grid", style: "grid-template-columns: repeat(2, minmax(0, 1fr))" });
+    var note = h("div", { class: "w-callout" });
+
+    function render() {
+      var f = FENCES[fi];
+      codeBox.textContent = "r1 = a.load(relaxed);\nb.store(1, relaxed);\n" + f.code + "\nr2 = c.load(relaxed);\nd.store(1, relaxed);";
+      grid.innerHTML = "";
+      PAIRS.forEach(function (p) {
+        var kept = f.keeps.indexOf(p[0]) !== -1;
+        grid.appendChild(h("div", { class: "w-smf-card " + (kept ? "s-gen" : "s-del") }, [
+          h("div", { class: "w-smf-name", text: p[0] }),
+          h("code", { text: p[1] + " → " + p[2] }),
+          h("div", { class: "w-smf-status", text: kept ? "kept in order ✔" : "may be reordered" }),
+        ]));
+      });
+      note.textContent = f.note;
+    }
+
+    body.appendChild(chips(FENCES.map(function (f) { return { label: f.label }; }), fi, function (i) { fi = i; render(); }));
+    body.appendChild(codeBox);
+    body.appendChild(grid);
+    body.appendChild(note);
+    body.appendChild(h("p", { class: "w-muted w-small", text:
+      "A hardware-oriented mental model. Formally, C++ fences don't “block reorderings”: they create synchronizes-with edges when paired with atomic operations. The table describes the effect those rules have." }));
+    render();
+  }
+
   // ------------------------------------------------------------------ mount
 
   var WIDGETS = {
@@ -1403,6 +1791,9 @@
     "race-simulator": raceSimulator,
     "deadlock-simulator": deadlockSimulator,
     "cv-pipeline": cvPipeline,
+    "store-buffer-sim": storeBufferSim,
+    "litmus-lab": litmusLab,
+    "fence-explorer": fenceExplorer,
   };
 
   function mountAll() {

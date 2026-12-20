@@ -33,6 +33,7 @@ flowchart LR
     CT --> IF["Standard Library<br/>Interfaces"]
     SMF --> IF
     IF --> TH["Concurrency:<br/>Threads &amp; Sync"]
+    TH --> MM["Memory Model<br/>&amp; Barriers"]
 
     click VC href "value_semantics/value_categories_and_guaranteed_copy_elision/"
     click MS href "value_semantics/move_semantics_and_perfect_forwarding/"
@@ -43,6 +44,7 @@ flowchart LR
     click CT href "containers/map_vs_unordered_map/"
     click IF href "interfaces/interfaces/"
     click TH href "threads/"
+    click MM href "memory_model/"
 ```
 
 ## Topics
@@ -109,12 +111,24 @@ flowchart LR
     [Condition variables](threads/condition_variables.md) ·
     [Tasks](threads/tasks.md)
 
+-   :material-memory:{ .lg .middle } **Memory Model**
+
+    ---
+
+    Reordering and store buffers, happens-before, atomics, the six memory
+    orders, and fences (memory barriers), with real x86 and ARM assembly.
+
+    [:octicons-arrow-right-24: The contract](memory_model/contract.md) ·
+    [Atomics](memory_model/atomics.md) ·
+    [Memory orders](memory_model/memory_orders.md) ·
+    [Fences](memory_model/fences.md)
+
 -   :material-gesture-tap:{ .lg .middle } **Interactive widgets**
 
     ---
 
     Generate special member functions, quiz yourself on value categories,
-    provoke data races and deadlocks, and watch a red-black tree rebalance live.
+    provoke data races and deadlocks, break sequential consistency, and watch a red-black tree rebalance live.
 
     [:octicons-arrow-right-24: Try the SMF generator](value_semantics/special_member_functions.md#interactive-generator)
 
